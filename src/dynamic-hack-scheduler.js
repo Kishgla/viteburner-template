@@ -1,4 +1,50 @@
-/** @param {NS} ns */
+/**
+ * Dynamic hack scheduler
+ *
+ * Start on home with tracking port 20:
+ *   run dynamic-hack-scheduler.js 20
+ *
+ * The launcher replaces an older scheduler version and becomes the single
+ * network-wide owner. Starting the same version again is safe: it reports the
+ * existing PID and exits. A replacement leaves active workers running and
+ * reconstructs their tracking state, avoiding duplicate prep jobs or pipelines.
+ *
+ * The tail window displays a fixed-width dashboard every two seconds with each
+ * target's state, pipeline depth, active prep kind, and next landing time. Target
+ * order remains stable, and the latest dispatch failure stays visible until a
+ * newer failure replaces it. Detailed job IDs and worker allocations remain in
+ * the tracking snapshot and the one-shot report:
+ *   run test-scripts/batch-tracking-report.js 20
+ *
+ * Options:
+ *   --status-interval=N  Dashboard refresh interval in milliseconds (minimum 250).
+ *   --event-only         Disable dashboard refreshes and retain event logging.
+ *   --xp                 Fill spare RAM with preemptible grow XP on joesguns.
+ *
+ * The tracking snapshot remains active in dashboard and event-only modes. It
+ * contains batches, prep jobs, allocations, target status, the latest failure,
+ * dashboard settings, and the 50 most recent dispatch attempts. XP workers are
+ * reclaimed before prep dispatches or pipeline refills. Restart without --xp to
+ * disable XP overflow; the former joesguns-xp.js command is retired.
+ *
+ * Stop the owner with:
+ *   kill dynamic-hack-scheduler.js home
+ *
+ * Delayed workers are intentionally left running. Use global-killall.js only if
+ * all other work should also stop.
+ *
+ * Operational test:
+ *   run test-scripts/part-7-test.js [target] [port=20] [timeout=180000]
+ *
+ * The test restarts the scheduler, creates a temporary prep condition, applies
+ * RAM pressure, injects a launch failure, validates singleton recovery, removes
+ * the fault flag, and restores a normal scheduler before exiting.
+ *
+ * --test-fail-exec-after=N is test-only fault injection. Do not use it during
+ * normal scheduling.
+ *
+ * @param {NS} ns
+ */
 import {
   getAllServerNames,
   getServerObjects,
