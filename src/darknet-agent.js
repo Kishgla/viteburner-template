@@ -65,7 +65,7 @@ async function serverSolver(ns, server) {
       const result = await ns.dnet.authenticate(server, "");
       if (result.success === false) {
         const log = await ns.dnet.heartbleed(server, { peek: true });
-        ns.print(`${YELLOW}Heartbleed log for ${server}: ${log}${RESET}`);
+        ns.print(`${YELLOW}Heartbleed log for ${server}: ${log.logs.join("\n")}${RESET}`);
       }
       return result.success;
     case "FreshInstall_1.0":
@@ -90,9 +90,13 @@ async function serverSolver(ns, server) {
 export async function main(ns) {
   const hostname = ns.getHostname();
   if (hostname === "home") {
-    await ns.scp(ns.getScriptName(), "darkweb");
-    ns.exec(ns.getScriptName(), "darkweb", { threads: 1, preventDuplicates: true }, AGENT_VERSION);
-    ns.dnet.
+    // Home only launches the agent. The scan loop starts on darkweb.
+    if (!ns.dnet.probe().includes("darkweb") || !ns.scp(ns.getScriptName(), "darkweb")) {
+      ns.tprint("Cannot reach or copy the agent to darkweb.");
+      return;
+    }
+    const pid = ns.exec(ns.getScriptName(), "darkweb", { threads: 1, preventDuplicates: true }, AGENT_VERSION);
+    if (!pid) ns.tprint("Agent not started on darkweb. Check available RAM and existing instances.");
     return;
   }
 

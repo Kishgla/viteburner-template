@@ -186,9 +186,9 @@ function manageEquipment(ns) {
     if (purchasesMade.length > 0) {
         ns.print(`--- Equipment Purchases ---`);
         for (const purchase of purchasesMade) {
-            ns.print(`${purchase.member}: ${purchase.equipment} (${ns.formatNumber(purchase.cost)})`);
+            ns.print(`${purchase.member}: ${purchase.equipment} (${ns.format.number(purchase.cost)})`);
         }
-        ns.print(`Total spent: ${ns.formatNumber(equipmentBudget - remainingBudget)}`);
+        ns.print(`Total spent: ${ns.format.number(equipmentBudget - remainingBudget)}`);
     }
     
     return purchasesMade.length;

@@ -47,7 +47,7 @@ export async function main(ns) {
 
     if (requiredRam > freeRam) {
       ns.tprint(
-        `ERROR: ${worker.file} needs ${ns.formatRam(requiredRam)}, but only ${ns.formatRam(freeRam)} is free on ${host}.`,
+        `ERROR: ${worker.file} needs ${ns.format.ram(requiredRam)}, but only ${ns.format.ram(freeRam)} is free on ${host}.`,
       );
       return;
     }
@@ -90,11 +90,11 @@ function printState(ns, target, label, previous = null) {
     : '';
 
   ns.tprint(
-    `${label} ${target} | money ${ns.formatNumber(state.money, 2)}/${ns.formatNumber(state.maxMoney, 2)} | security ${state.security.toFixed(3)}/${state.minSecurity.toFixed(3)}${deltas}`,
+    `${label} ${target} | money ${ns.format.number(state.money, 2)}/${ns.format.number(state.maxMoney, 2)} | security ${state.security.toFixed(3)}/${state.minSecurity.toFixed(3)}${deltas}`,
   );
 }
 
 function formatSigned(ns, value, decimals = 2) {
   const sign = value > 0 ? '+' : '';
-  return `${sign}${ns.formatNumber(value, decimals)}`;
+  return `${sign}${ns.format.number(value, decimals)}`;
 }

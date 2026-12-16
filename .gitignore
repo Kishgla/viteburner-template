@@ -5,6 +5,9 @@
 .vscode/
 .obsidian/
 
+# Local Codex/GSD installation. Keep .planning/ under version control.
+/.codex/
+
 # Distributable
 /build
 /dist/
@@ -14,7 +17,7 @@
 .DS_Store
 
 # Netscript definitions is pulled automatically
-NetScriptDefinitions.d.ts
+/NetscriptDefinitions.d.ts
 
 # https://github.com/github/gitignore/blob/main/Node.gitignore
 
@@ -152,3 +155,7 @@ dist
 # Bitburner local text notes/exports
 /src/*.txt
 /src/**/*.txt
+
+# Local Bitburner save exports
+/save/bitburnerSave_*.json
+/save/bitburnerSave_*.json.gz

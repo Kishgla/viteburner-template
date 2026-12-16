@@ -5,10 +5,6 @@
 \*******************************************************************************/
 
 const IPVGO_CONFIG = {
-    // Strategy settings
-    PASS_THRESHOLD: 0.15,          // Pass if win rate drops below 15%
-    RESIGN_THRESHOLD: 0.05,        // Resign if win rate drops below 5%
-
     // Timing
     MOVE_DELAY: 1000,              // Wait 1 second between moves
     GAME_DELAY: 2000,              // Wait 2 seconds between games
@@ -70,7 +66,8 @@ class IPvGOPlayer {
 
     getValidMoves() {
         try {
-            return this.ns.go.getValidMoves();
+            const grid = this.ns.go.analysis.getValidMoves();
+            return grid.flatMap((column, x) => column.flatMap((valid, y) => valid ? [[x, y]] : []));
         } catch (e) {
             return [];
         }
@@ -80,26 +77,7 @@ class IPvGOPlayer {
         const gameState = this.getGameState();
         if (!gameState) return null;
 
-        try {
-            // Get current analysis from the game
-            const analysis = this.ns.go.analysis.getLibertyCounts();
-            const chains = this.ns.go.analysis.getChains();
-            const controlledEmptyNodes = this.ns.go.analysis.getControlledEmptyNodes();
-
-            return {
-                gameState,
-                analysis,
-                chains,
-                controlledEmptyNodes,
-                validMoves: this.getValidMoves()
-            };
-        } catch (e) {
-            // Fallback basic analysis
-            return {
-                gameState,
-                validMoves: this.getValidMoves()
-            };
-        }
+        return { board: this.getBoardState(), validMoves: this.getValidMoves() };
     }
 
     findBestMove() {
@@ -109,7 +87,6 @@ class IPvGOPlayer {
         }
 
         const validMoves = position.validMoves;
-        const gameState = position.gameState;
 
         if (IPVGO_CONFIG.DETAILED_LOGGING) {
             this.ns.print(`Analyzing ${validMoves.length} possible moves...`);
@@ -135,7 +112,7 @@ class IPvGOPlayer {
         let score = 0;
 
         // Prefer moves that aren't on the edge (generally safer)
-        const boardSize = position.gameState?.board?.length || 13;
+        const boardSize = position.board?.length || 13;
         const [x, y] = move;
 
         // Distance from edges (center is better)
@@ -146,21 +123,10 @@ class IPvGOPlayer {
         score += Math.random() * 2;
 
         // Prefer moves that capture territory or defend
-        if (position.analysis) {
-            // More sophisticated analysis if available
-            try {
-                const chains = position.chains || [];
-                const nearby = this.getNearbyPieces(move, position.gameState.board);
-
-                // Bonus for connecting to our pieces
-                if (nearby.ours > 0) score += nearby.ours * 3;
-
-                // Penalty for dangerous moves near opponent
-                if (nearby.theirs > nearby.ours) score -= nearby.theirs * 2;
-
-            } catch (e) {
-                // Ignore analysis errors
-            }
+        if (position.board) {
+            const nearby = this.getNearbyPieces(move, position.board);
+            score += nearby.ours * 3;
+            if (nearby.theirs > nearby.ours) score -= nearby.theirs * 2;
         }
 
         return score;
@@ -183,46 +149,10 @@ class IPvGOPlayer {
         return { ours, theirs };
     }
 
-    shouldPass() {
-        const gameState = this.getGameState();
-        if (!gameState) return false;
-
-        // Pass if we're winning by a lot or losing badly
-        try {
-            const score = this.ns.go.getScore();
-            this.ns.print(`Score: ${JSON.stringify(score)}`);
-            if (score && typeof score.territoryControl === 'number') {
-                return score.territoryControl > 0.8 || score.territoryControl < IPVGO_CONFIG.PASS_THRESHOLD;
-            }
-        } catch (e) {
-            // No score available, use move count heuristic
-            const validMoves = this.getValidMoves();
-            return validMoves.length < 3; // Pass if very few moves left
-        }
-
-        return false;
-    }
-
-    shouldResign() {
-        try {
-            const score = this.ns.go.getScore();
-            if (score && typeof score.territoryControl === 'number') {
-                return score.territoryControl < IPVGO_CONFIG.RESIGN_THRESHOLD;
-            }
-        } catch (e) {
-            return false;
-        }
-        return false;
-    }
-
     async makeMove() {
-        if (this.shouldResign()) {
-            this.ns.print(`${RED}Resigning - position too poor${RESET}`);
-            return this.ns.go.resign();
-        }
-
-        if (this.shouldPass()) {
-            this.ns.print(`${YELLOW}Passing - strategic decision${RESET}`);
+        // An opponent pass while ahead gives us a chance to end the game.
+        const state = this.getGameState();
+        if (state?.previousMove === null && state.blackScore > state.whiteScore) {
             return this.ns.go.passTurn();
         }
 
@@ -282,19 +212,13 @@ class IPvGOPlayer {
         this.gamesPlayed++;
 
         try {
-            const result = this.ns.go.getScore();
-            const isWin = result && result.territoryControl > 0.5;
+            const { blackScore, whiteScore } = gameState;
+            const isWin = blackScore > whiteScore;
+            if (isWin) this.wins++;
+            else this.losses++;
+            this.ns.print(`${isWin ? GREEN : RED}${isWin ? "Victory" : "Defeat"} ${blackScore} to ${whiteScore}${RESET}`);
 
-            if (isWin) {
-                this.wins++;
-                this.ns.print(`${GREEN}🎉 Victory! Territory control: ${(result.territoryControl * 100).toFixed(1)}%${RESET}`);
-            } else {
-                this.losses++;
-                this.ns.print(`${RED}💀 Defeat. Territory control: ${(result.territoryControl * 100).toFixed(1)}%${RESET}`);
-            }
-
-            // Track opponent stats
-            const opponent = gameState.opponent || "Unknown";
+            const opponent = this.ns.go.getOpponent();
             if (!this.stats.has(opponent)) {
                 this.stats.set(opponent, { wins: 0, losses: 0 });
             }
@@ -323,38 +247,19 @@ class IPvGOPlayer {
         }
     }
 
-    findBestOpponent() {
-        // Try preferred opponents in order
+    startNewGame() {
+        const sizes = { small: 5, medium: 7, large: 9 };
+        const boardSize = IPVGO_CONFIG.TARGET_SIZE === "random"
+            ? [5, 7, 9][Math.floor(Math.random() * 3)]
+            : sizes[IPVGO_CONFIG.TARGET_SIZE];
         for (const opponent of IPVGO_CONFIG.PREFERRED_OPPONENTS) {
             try {
-                if (this.ns.go.opponentStats(opponent)) {
-                    return opponent;
-                }
-            } catch (e) {
-                this.ns.print(`${RED}${e}${RESET}`);
-                continue;
+                if (this.ns.go.resetBoardState(opponent, boardSize)) return true;
+            } catch (error) {
+                this.ns.print(`Cannot start game against ${opponent}: ${error.message}`);
             }
         }
-        return null;
-    }
-
-    startNewGame() {
-        const opponent = this.findBestOpponent();
-        if (!opponent) {
-            this.ns.print(`${RED}No suitable opponents available${RESET}`);
-            return false;
-        }
-
-        try {
-            const boardSize = IPVGO_CONFIG.TARGET_SIZE === "random" ?
-                ["small", "medium", "large"][Math.floor(Math.random() * 3)] :
-                IPVGO_CONFIG.TARGET_SIZE;
-
-            return this.ns.go.startGame(opponent, boardSize);
-        } catch (e) {
-            this.ns.print(`${RED}Failed to start game: ${e.message}${RESET}`);
-            return false;
-        }
+        return false;
     }
 }
 

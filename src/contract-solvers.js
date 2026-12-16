@@ -11,13 +11,13 @@ export function hasSolver(type) {
 }
 
 /** Utility to run the solver for the given type and data */
-export async function solveContract(type, data) {
+export async function solveContract(type, data, ns) {
   const solver = SOLVERS[type];
   if (typeof solver !== "function") { return null; }
   try {
     return await solver(data);
   } catch (err) {
-    ns.print(`Error running solver for ${type}: ${err}`);
+    ns?.print(`Error running solver for ${type}: ${err}`);
     return null;
   }
 }

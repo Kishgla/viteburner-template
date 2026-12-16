@@ -106,18 +106,8 @@ function shouldSellStock(info) {
     return false;
 }
 
-function shouldShortStock(ns, info) {
-    if (!ns.stock.has4SDataTixApi()) return false; // Need 4S data for shorts
-    if (!ns.stock.hasWseAccount()) return false; // Need WSE account
-    
-    // Check if we can actually short (this will return false if shorting isn't unlocked)
-    try {
-        // Test if we can get short position info (this fails if shorting not available)
-        ns.stock.getPosition(info.symbol);
-        return info.forecast < STOCK_CONFIG.SHORT_THRESHOLD && info.shortShares === 0;
-    } catch (e) {
-        return false;
-    }
+function shouldShortStock(info) {
+    return info.forecast < STOCK_CONFIG.SHORT_THRESHOLD && info.shortShares === 0;
 }
 
 function shouldCoverShorts(info) {
@@ -213,6 +203,12 @@ export async function main(ns) {
         return;
     }
     
+    if (!ns.stock.has4SDataTixApi()) {
+        ns.tprint("Stock trading requires 4S Market Data TIX API access for forecasts.");
+        return;
+    }
+    const { currentNode, ownedSF } = ns.getResetInfo();
+    const canShort = currentNode === 8 || (ownedSF.get(8) ?? 0) >= 2;
     const influenceManager = new InfluenceManager();
     
     ns.tprint(`${GREEN}🔄 Stock trading automation started${RESET}`);
@@ -259,7 +255,7 @@ export async function main(ns) {
                 }
                 
                 // Short positions (if available and unlocked)
-                if (shouldShortStock(ns, info) && cash > reserveCash) {
+                if (canShort && shouldShortStock(info) && cash > reserveCash) {
                     const shares = calculatePositionSize(ns, symbol, STOCK_CONFIG.MAX_POSITION_PCT);
                     const cost = shares * info.bidPrice + 100000;
                     

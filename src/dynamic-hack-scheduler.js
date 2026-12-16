@@ -593,7 +593,7 @@ function tryGainRootAccess(ns, target) {
     runAvailablePortOpeners(ns, target.name);
 
     try {
-      ns.nuke(target.name);
+      if (!ns.nuke(target.name) || !ns.hasRootAccess(target.name)) return false;
       ns.tprint(`🌐 Gained root on ${target.name}`);
     } catch (e) {
       ns.tprint(`${YELLOW}⚠️ Failed to nuke ${target.name}${RESET}`);

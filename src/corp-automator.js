@@ -543,8 +543,18 @@ export async function main(ns) {
   ns.print(
     `Employee energy and morale maintenance started. Telemetry is ${telemetryEnabled ? 'enabled' : 'disabled'}.`,
   );
+  let lastMissing = '';
   while (true) {
-    maintainEmployees(ns);
+    const officeAccess = ns.corporation.hasUnlock('Office API');
+    const warehouseAccess = ns.corporation.hasUnlock('Warehouse API');
+    const missing = [!officeAccess && 'Office API', !warehouseAccess && 'Warehouse API'].filter(Boolean).join(', ');
+    if (missing && missing !== lastMissing) ns.print(`WARN: Waiting for corporation unlocks: ${missing}`);
+    lastMissing = missing;
+    if (officeAccess) maintainEmployees(ns);
+    if (!warehouseAccess) {
+      await ns.sleep(CORPORATION_CYCLE_SECONDS * 1_000);
+      continue;
+    }
     const materialPlans = new Map();
     for (const divisionName of ns.corporation.getCorporation().divisions) {
       try {

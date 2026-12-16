@@ -297,95 +297,160 @@ Testing:
 - [ ] Navigate away and rerender the terminal after a status flash; verify the
   observer reconnects once and does not replay historical status messages.
 
+## IPvGO
+
+- [ ] Improve gameplay strategy and automation in `playGo.js`.
+  - [ ] Evaluate legal moves using board position, liberties and nearby chains.
+  - [ ] Identify opportunities to capture opposing chains and defend threatened friendly chains.
+  - [ ] Estimate territory control and prioritize moves that secure points in the endgame.
+  - [ ] Choose opponents based on the desired faction bonus and past performance.
+  - [ ] Decide when to pass based on the score, remaining useful moves and whether the opponent passed.
+  - [ ] Track wins, losses and win rates by opponent and board size to compare strategies.
+  - [ ] Add automated regression tests using fixed board positions for captures, defense, legal moves and passing.
+
 ## General script review
 
 For each script, review correctness, argument handling, error handling, RAM usage,
 logging, infinite-loop pacing, interactions with other scripts, and stale or
 duplicated behavior.
 
-### Findings from the 3.0.0 compatibility review
+### Bitburner 3.0.2 review ? 2026-12-16
 
-These are general correctness/tooling findings, not Bitburner 3.0.0 migration
-requirements:
+See [[Bitburner 3.0.2 review]] for the release comparison, corporate findings and test results. Paths below are relative to `src/`. The earlier 3.0.0 checklist is historical.
 
-- [ ] Await `ns.scp()` in `dynamic-hack-scheduler.js` before treating the copy
-  as successful and calling remote `exec`; the current Promise is truthy before
-  the transfer completes.
-- [ ] Fix the undefined `ns` reference in `contract-solvers.js` reported by the
-  compatibility-focused ESLint pass.
-- [ ] Define or replace the undefined `RED` and `RESET` references in
-  `shareRam.js` reported by the compatibility-focused ESLint pass.
-- [ ] Align the TypeScript, ESLint, and TypeScript-ESLint dependency versions so
-  the repository's full ESLint configuration loads successfully.
-- [ ] Add launch-failure reporting to `automate.js`; its `ns.exec()` calls do
-  not currently inspect PID 0 when `home` lacks RAM or a target script is
-  unavailable.
-- [ ] Check the initial `home`-to-Darknet launch result in `darknet-agent.js`;
-  later remote launches report PID 0, but the bootstrap launch does not.
+- [x] Verify the local definitions against the official 3.0.2 tag and inventory all 51 scripts.
+- [x] Run syntax, undefined-name and direct API member checks. Confirm the five worker argument contracts.
+- [x] Review `corp-automator.js` for unlocks, export ownership, purchasing and telemetry.
+- [x] Verify launcher PID reporting and correct the stale `scp` assumption. The 3.0.2 signature returns a boolean.
+- [x] Restore full ESLint by aligning TypeScript and TypeScript-ESLint versions. See the [validation baseline](../README.md#review-baseline-on-2026-12-16).
+- [ ] Decide which manual export routes the corporation automator may replace.
+- [ ] Set a shared corporate spending limit for boost purchases and check for persistent orders after shutdown.
+- [ ] Check stock cash reserves across multiple orders in a single tick.
+- [ ] Review individual opener results in `helpers.js` when only some operations succeed.
 
-Per-script testing procedure:
+### Per-script verification
 
-- [ ] Run lint and syntax checks for the script under review.
-- [ ] Exercise normal behavior with representative game state and arguments.
-- [ ] Exercise missing prerequisites, invalid arguments, and low-RAM conditions where applicable.
-- [ ] Check logs and terminal output for actionable errors without excessive repetition.
-- [ ] Confirm starting and stopping the script does not leave unintended processes or state.
-- [ ] Record any script-specific test cases alongside the review findings.
+For each file, review the criteria above and record findings. Check compatibility only after verifying signatures, return values, RAM, normal and failure paths, logging, startup and shutdown in 3.0.2. Exercise libraries through their callers. Use the specific scenarios in [[Bitburner 3.0.2 review]].
 
-- [ ] Code review - `ANSI-tail-test.js`
-- [ ] Bitburner 3.0.0 compatibility - `ANSI-tail-test.js`
-- [ ] Code review - `automate.js`
-- [ ] Bitburner 3.0.0 compatibility - `automate.js`
-- [ ] Code review - `buyBack.js`
-- [ ] Bitburner 3.0.0 compatibility - `buyBack.js`
-- [ ] Code review - `check_karma.js`
-- [ ] Bitburner 3.0.0 compatibility - `check_karma.js`
-- [ ] Code review - `connection-path.js`
-- [ ] Bitburner 3.0.0 compatibility - `connection-path.js`
-- [ ] Code review - `contract-solvers.js`
-- [ ] Bitburner 3.0.0 compatibility - `contract-solvers.js`
-- [ ] Code review - `corp-automator.js`
-- [ ] Bitburner 3.0.0 compatibility - `corp-automator.js`
-- [ ] Code review - `darknet-agent.js`
-- [ ] Bitburner 3.0.0 compatibility - `darknet-agent.js`
-- [ ] Code review - `dynamic-hack-scheduler.js`
-- [ ] Bitburner 3.0.0 compatibility - `dynamic-hack-scheduler.js`
-- [ ] Code review - `gang-manager.js`
-- [ ] Bitburner 3.0.0 compatibility - `gang-manager.js`
-- [ ] Code review - `global-killall.js`
-- [ ] Bitburner 3.0.0 compatibility - `global-killall.js`
-- [ ] Code review - `grow.js`
-- [ ] Bitburner 3.0.0 compatibility - `grow.js`
-- [ ] Code review - `hack.js`
-- [ ] Bitburner 3.0.0 compatibility - `hack.js`
-- [ ] Code review - `hacknet-automator.js`
-- [ ] Bitburner 3.0.0 compatibility - `hacknet-automator.js`
-- [ ] Code review - `helpers.js`
-- [ ] Bitburner 3.0.0 compatibility - `helpers.js`
-- [ ] Code review - `joesguns-xp.js`
-- [ ] Bitburner 3.0.0 compatibility - `joesguns-xp.js`
-- [ ] Code review - `joesguns-weaken.js`
-- [ ] Bitburner 3.0.0 compatibility - `joesguns-weaken.js`
-- [ ] Code review - `message-test.js`
-- [ ] Bitburner 3.0.0 compatibility - `message-test.js`
-- [ ] Code review - `playGo.js`
-- [ ] Bitburner 3.0.0 compatibility - `playGo.js`
-- [ ] Code review - `purchase-servers.js`
-- [ ] Bitburner 3.0.0 compatibility - `purchase-servers.js`
-- [ ] Code review - `share.js`
-- [ ] Bitburner 3.0.0 compatibility - `share.js`
-- [ ] Code review - `shareRam.js`
-- [ ] Bitburner 3.0.0 compatibility - `shareRam.js`
+#### Top-level scripts
+
 - [ ] Code review - `Stock-trader.js`
-- [ ] Bitburner 3.0.0 compatibility - `Stock-trader.js`
+- [ ] Bitburner 3.0.2 compatibility - `Stock-trader.js`
+- [ ] Code review - `automate.js`
+- [ ] Bitburner 3.0.2 compatibility - `automate.js`
+- [ ] Code review - `buyBack.js`
+- [ ] Bitburner 3.0.2 compatibility - `buyBack.js`
+- [ ] Code review - `check_karma.js`
+- [ ] Bitburner 3.0.2 compatibility - `check_karma.js`
+- [ ] Code review - `connection-path.js`
+- [ ] Bitburner 3.0.2 compatibility - `connection-path.js`
+- [ ] Code review - `contract-solvers.js`
+- [ ] Bitburner 3.0.2 compatibility - `contract-solvers.js`
+- [x] Code review - `corp-automator.js`
+- [ ] Bitburner 3.0.2 compatibility - `corp-automator.js`
+- [ ] Code review - `custom-stats.js`
+- [ ] Bitburner 3.0.2 compatibility - `custom-stats.js`
+- [ ] Code review - `darknet-agent.js`
+- [ ] Bitburner 3.0.2 compatibility - `darknet-agent.js`
+- [ ] Code review - `dynamic-hack-scheduler.js`
+- [ ] Bitburner 3.0.2 compatibility - `dynamic-hack-scheduler.js`
+- [ ] Code review - `gang-manager.js`
+- [ ] Bitburner 3.0.2 compatibility - `gang-manager.js`
+- [ ] Code review - `global-killall.js`
+- [ ] Bitburner 3.0.2 compatibility - `global-killall.js`
+- [ ] Code review - `grow.js`
+- [ ] Bitburner 3.0.2 compatibility - `grow.js`
+- [ ] Code review - `hack.js`
+- [ ] Bitburner 3.0.2 compatibility - `hack.js`
+- [ ] Code review - `hacknet-automator.js`
+- [ ] Bitburner 3.0.2 compatibility - `hacknet-automator.js`
+- [ ] Code review - `helpers.js`
+- [ ] Bitburner 3.0.2 compatibility - `helpers.js`
+- [ ] Code review - `joesguns-xp.js`
+- [ ] Bitburner 3.0.2 compatibility - `joesguns-xp.js`
+- [ ] Code review - `message-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `message-test.js`
+- [ ] Code review - `playGo.js`
+- [ ] Bitburner 3.0.2 compatibility - `playGo.js`
+- [ ] Code review - `purchase-servers.js`
+- [ ] Bitburner 3.0.2 compatibility - `purchase-servers.js`
+- [ ] Code review - `share.js`
+- [ ] Bitburner 3.0.2 compatibility - `share.js`
+- [ ] Code review - `shareRam.js`
+- [ ] Bitburner 3.0.2 compatibility - `shareRam.js`
 - [ ] Code review - `template.js`
-- [ ] Bitburner 3.0.0 compatibility - `template.js`
+- [ ] Bitburner 3.0.2 compatibility - `template.js`
 - [ ] Code review - `weaken.js`
-- [ ] Bitburner 3.0.0 compatibility - `weaken.js`
-- [ ] Code review - `worker-test.js`
-- [ ] Bitburner 3.0.0 compatibility - `worker-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `weaken.js`
 
-## Bitburner 3.0.0 compatibility review criteria
+#### lib
+
+- [ ] Code review - `lib/getopts.js`
+- [ ] Bitburner 3.0.2 compatibility - `lib/getopts.js`
+- [ ] Code review - `lib/matrix-bg.js`
+- [ ] Bitburner 3.0.2 compatibility - `lib/matrix-bg.js`
+
+#### utility-scripts
+
+- [ ] Code review - `utility-scripts/atomic-dispatch-ram-pressure.js`
+- [ ] Bitburner 3.0.2 compatibility - `utility-scripts/atomic-dispatch-ram-pressure.js`
+- [ ] Code review - `utility-scripts/joeguns-weaken.js`
+- [ ] Bitburner 3.0.2 compatibility - `utility-scripts/joeguns-weaken.js`
+- [ ] Code review - `utility-scripts/prep-state-setup.js`
+- [ ] Bitburner 3.0.2 compatibility - `utility-scripts/prep-state-setup.js`
+- [ ] Code review - `utility-scripts/ram-pressure-worker.js`
+- [ ] Bitburner 3.0.2 compatibility - `utility-scripts/ram-pressure-worker.js`
+
+#### test-scripts
+
+- [ ] Code review - `test-scripts/ANSI-tail-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/ANSI-tail-test.js`
+- [ ] Code review - `test-scripts/atomic-dispatch-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/atomic-dispatch-test.js`
+- [ ] Code review - `test-scripts/batch-id-report.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/batch-id-report.js`
+- [ ] Code review - `test-scripts/batch-id-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/batch-id-test.js`
+- [ ] Code review - `test-scripts/batch-order-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/batch-order-test.js`
+- [ ] Code review - `test-scripts/batch-tracking-helpers.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/batch-tracking-helpers.js`
+- [ ] Code review - `test-scripts/batch-tracking-lifecycle-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/batch-tracking-lifecycle-test.js`
+- [ ] Code review - `test-scripts/batch-tracking-repair-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/batch-tracking-repair-test.js`
+- [ ] Code review - `test-scripts/batch-tracking-report.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/batch-tracking-report.js`
+- [ ] Code review - `test-scripts/batch-tracking-restart-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/batch-tracking-restart-test.js`
+- [ ] Code review - `test-scripts/batch-tracking-soak-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/batch-tracking-soak-test.js`
+- [ ] Code review - `test-scripts/bg-status-flash-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/bg-status-flash-test.js`
+- [ ] Code review - `test-scripts/part-7-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/part-7-test.js`
+- [ ] Code review - `test-scripts/pipeline-limit-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/pipeline-limit-test.js`
+- [ ] Code review - `test-scripts/prep-id-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/prep-id-test.js`
+- [ ] Code review - `test-scripts/prep-tracking-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/prep-tracking-test.js`
+- [ ] Code review - `test-scripts/scheduler-status-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/scheduler-status-test.js`
+- [ ] Code review - `test-scripts/wait-for-batch-id.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/wait-for-batch-id.js`
+- [ ] Code review - `test-scripts/worker-args-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/worker-args-test.js`
+- [ ] Code review - `test-scripts/worker-contract-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/worker-contract-test.js`
+- [ ] Code review - `test-scripts/worker-test.js`
+- [ ] Bitburner 3.0.2 compatibility - `test-scripts/worker-test.js`
+
+## Historical record ? 3.0.0
+
+Open checks moved to the 3.0.2 review. The completed items below describe the November baseline.
+
+### Bitburner 3.0.0 compatibility review criteria
 
 - [x] Compare every Netscript API call with the Bitburner 3.0.0 definitions. ✅ 2026-11-19
 - [x] Check changed method signatures, option objects, return values, and async behavior. ✅ 2026-11-19
@@ -394,10 +459,10 @@ Per-script testing procedure:
 - [x] Verify all worker argument positions and process-identity assumptions. ✅ 2026-11-19
 - [x] Check RAM-cost-sensitive APIs and ensure scripts have enough host RAM. ✅ 2026-11-19
 - [x] Run ESLint and syntax validation across all scripts. ✅ 2026-11-19
-- [ ] Perform in-game smoke tests for scripts that depend on live game state.
+
 - [x] Record any required migration changes before implementing them. ✅ 2026-11-19
 
-## Bitburner 3.0.0 compatibility updates
+### Bitburner 3.0.0 compatibility updates
 
 Keep the tasks in this section limited to changes required by Bitburner 3.0.0.
 General correctness and maintainability recommendations belong in the existing
@@ -413,10 +478,7 @@ Static review baseline (2026-11-19):
 - [x] Run a compatibility-focused ESLint pass with the built-in parser after
   the project TypeScript-ESLint configuration failed to load. It found three
   pre-existing undefined-name errors, recorded under General script review.
-- [ ] Restore the full project ESLint configuration. It is blocked while
-  loading the `@typescript-eslint` plugin because the installed TypeScript
-  7.0.2 is incompatible with the repository's older
-  ESLint/TypeScript-ESLint toolchain.
+
 
 Review evidence:
 
@@ -431,54 +493,3 @@ Review evidence:
   available host RAM before `exec`. Dispatch failures return PID 0 and are
   either rolled back or reported. The game accounts for the v3.0.0 per-method
   Hacknet RAM costs through each script's calculated total RAM.
-- Live smoke testing is currently blocked: the installed Bitburner application starts
-  only background Electron processes and exposes no game window to the
-  computer-control session. Open a usable Bitburner 3.0.0 window, then run the
-  compatibility verification tasks below.
-
-Required migrations:
-
-- [ ] Replace removed top-level formatting calls in `gang-manager.js` and
-  `test-scripts/worker-test.js`: use `ns.format.number()` instead of
-  `ns.formatNumber()` and `ns.format.ram()` instead of `ns.formatRam()`.
-- [ ] Replace the removed `ns.tail()` call in `lib/matrix-bg.js` with
-  `ns.ui.openTail()`; retain the existing PID-aware `ns.ui.openTail()` behavior
-  for reconfiguration of the persistent owner.
-- [ ] Update `darknet-agent.js` for the v3.0.0 Darknet contract. In v3.0.0 the
-  details method is `ns.dnet.getServerAuthDetails()`, not
-  `ns.dnet.getServerDetails()`; the latter is a later API revision.
-- [ ] Replace the hard-coded `darkweb` bootstrap in `darknet-agent.js` with the
-  v3.0.0 Darknet entry/discovery flow. The legacy `darkweb` server was replaced
-  by the Darknet mechanic in 3.0.0.
-- [ ] Consume `ns.dnet.heartbleed()` as a result object and read its `logs`
-  array; do not interpolate the entire result as if it were a log string.
-- [ ] Update root-access handling in `dynamic-hack-scheduler.js` and
-  `helpers.js` for v3.0.0: `ns.nuke()` and the port-opening APIs return `false`
-  on failure instead of throwing. Check every return value and do not report
-  root success until `ns.hasRootAccess()` confirms it.
-- [ ] Audit `Stock-trader.js` access checks for v3.0.0, where TIX API access is
-  independent of a WSE account. Remove any WSE prerequisite that incorrectly
-  disables a valid TIX/4S workflow, while preserving the separate short-sale
-  unlock check.
-- [ ] Replace or explicitly pin the checked-in `NetscriptDefinitions.d.ts` to
-  the official v3.0.0 definitions during this migration. The current file does
-  not hash-match v3.0.0 and exposes the later `getServerDetails()` name, which
-  masks the Darknet incompatibility.
-
-Compatibility verification:
-
-- [ ] Confirm `gang-manager.js` and `test-scripts/worker-test.js` render number
-  and RAM values without missing-function errors.
-- [ ] Confirm both first-launch and live-reconfiguration `matrix-bg.js` paths
-  open the correct tail window under v3.0.0.
-- [ ] Run `darknet-agent.js` from `home`, enter the Darknet, authenticate a
-  representative server, read Heartbleed logs, copy the agent, and start one
-  versioned agent per reachable host.
-- [ ] Exercise failed and successful port-opening/root attempts and verify the
-  scheduler never logs a false success.
-- [ ] Test `Stock-trader.js` with WSE-only, TIX-only, TIX+4S, and short-sale
-  access states.
-- [ ] Re-scan all scripts against the pinned v3.0.0 definitions and mark each
-  per-script compatibility task complete only after its API usage and relevant
-  live behavior pass.
-

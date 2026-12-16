@@ -98,7 +98,7 @@ export async function main(ns) {
 
   const renderer = createRenderer(doc, win, token, state.options);
   ns.atExit(() => cleanupOwner(doc, win, token, renderer));
-  if (opts.log) ns.tail();
+  if (opts.log) ns.ui.openTail();
   printOptions(ns, state.options, 'Matrix terminal background started.');
 
   let activeOpts = state.options;

@@ -26,7 +26,8 @@ export async function main(ns) {
         if (!ns.fileExists(script, server)) {
           const success = ns.scp(script, server, "home");
           if (!success) {
-            ns.tprint(`${RED}⚠️ Failed to copy ${script} to ${server}${RESET}`);
+            ns.tprint(`ERROR Failed to copy ${script} to ${server}`);
+            continue;
           }
         }
         ns.exec(script, server, threads);

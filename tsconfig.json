@@ -20,5 +20,5 @@
       "viteburner": ["./node_modules/viteburner/dist/typings/index.d.ts"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.js", "NetscriptDefinitions.d.ts", "vite.config.ts", "vite.config.js"]
+  "include": ["src/**/*.ts", "src/**/*.js", "NetscriptDefinitions.d.ts", "netscript-globals.d.ts", "vite.config.ts", "vite.config.js"]
 }
