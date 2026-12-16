@@ -150,6 +150,10 @@ Testing:
 - [ ] Run one sustained scheduler session; verify refreshes preserve target
   order and column positions and the tail remains bounded without log flooding.
 
+### Live scheduler configuration
+
+- [ ] Allow relaunching `dynamic-hack-scheduler.js` with new options without manually killing the current instance. Support changing `--xp`, `--share`, dashboard settings and the tracking port. Keep a single owner, preserve active batches and prep jobs, and leave the current settings intact if the new options are invalid.
+
 ## Darknet agent update
 
 ### Implement file processing
@@ -324,7 +328,8 @@ See [[Bitburner 3.0.2 review]] for the release comparison, corporate findings an
 - [x] Verify launcher PID reporting and correct the stale `scp` assumption. The 3.0.2 signature returns a boolean.
 - [x] Restore full ESLint by aligning TypeScript and TypeScript-ESLint versions. See the [validation baseline](../README.md#review-baseline-on-2026-12-16).
 - [ ] Decide which manual export routes the corporation automator may replace.
-- [ ] Set a shared corporate spending limit for boost purchases and check for persistent orders after shutdown.
+- [x] Add optional shared boost purchase limits to `corp-automator.js`. Run `node --test tools/corp-budget.test.mjs` to check proportional allocation.
+- [ ] Verify `--boost-budget` and `--cash-reserve` in game across normal and bonus cycles. Compare telemetry with actual purchases and check for persistent orders after shutdown.
 - [ ] Check stock cash reserves across multiple orders in a single tick.
 - [ ] Review individual opener results in `helpers.js` when only some operations succeed.
 

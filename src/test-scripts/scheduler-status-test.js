@@ -26,6 +26,11 @@ export async function main(ns) {
     errors.push('invalid XP worker count');
   if (snapshot && (!Number.isInteger(snapshot.dashboard?.xpThreads) || snapshot.dashboard.xpThreads < 0))
     errors.push('invalid XP thread count');
+  if (snapshot && typeof snapshot.dashboard?.shareEnabled !== 'boolean') errors.push('missing share enabled state');
+  if (snapshot && (!Number.isInteger(snapshot.dashboard?.shareWorkers) || snapshot.dashboard.shareWorkers < 0))
+    errors.push('invalid share worker count');
+  if (snapshot && (!Number.isInteger(snapshot.dashboard?.shareThreads) || snapshot.dashboard.shareThreads < 0))
+    errors.push('invalid share thread count');
   for (const status of snapshot?.targets ?? []) {
     if (typeof status.target !== 'string' || typeof status.state !== 'string') errors.push('invalid target status');
     if (!Number.isInteger(status.pipeline) || status.pipeline < 0)

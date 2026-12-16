@@ -1,4 +1,7 @@
-/** @param {NS} ns */
+// Optional corporation-wide limits in dollars, evaluated at current market prices:
+//   run corp-automator.js --boost-budget 1e9 --cash-reserve 5e12 --telemetry
+// Budget is per ten seconds of boost orders. Zero pauses purchases. Other spending
+// and price changes can still reduce cash below the requested reserve.
 
 const ENERGY_TARGET = 0.99;
 const MORALE_TARGET = 0.99;
@@ -14,12 +17,12 @@ const CORPORATION_CYCLE_SECONDS = 10;
 //                                                 Clear it, then write new telemetry.
 const TELEMETRY_FILE = 'corp-telemetry.txt';
 const MAX_TELEMETRY_CHARACTERS = 1024 * 1024;
-const BOOST_MATERIALS = [
+const BOOST_MATERIALS = /** @type {const} */ ([
   ['Hardware', 'hardwareFactor'],
   ['Robots', 'robotFactor'],
   ['AI Cores', 'aiCoreFactor'],
   ['Real Estate', 'realEstateFactor'],
-];
+]);
 
 /** @param {NS} ns */
 function killOlderInstances(ns) {
@@ -308,8 +311,12 @@ function appendTelemetry(ns, telemetry) {
   ns.write(TELEMETRY_FILE, `${retainedTelemetry}${newLine}`, 'w');
 }
 
-/** @param {NS} ns */
-function writeTelemetry(ns, materialPlans) {
+/**
+ * @param {NS} ns
+ * @param {ReturnType<typeof applyBoostBudget>} boostBudget
+ * @param {Map<string, ReturnType<typeof planDivisionMaterials>>} materialPlans
+ */
+function writeTelemetry(ns, materialPlans, boostBudget) {
   const corp = ns.corporation;
   const corporation = corp.getCorporation();
   const divisions = corporation.divisions.map((divisionName) => {
@@ -377,6 +384,7 @@ function writeTelemetry(ns, materialPlans) {
 
   appendTelemetry(ns, {
     timestamp: Date.now(),
+    boostBudget,
     corporation: {
       funds: corporation.funds,
       revenue: corporation.revenue,
@@ -422,8 +430,11 @@ function getOptimalBoostQuantities(ns, industry, storageSpace) {
   return quantities;
 }
 
-/** @param {NS} ns */
-function buyDivisionMaterials(ns, divisionName) {
+/**
+ * @param {NS} ns
+ * @param {string} divisionName
+ */
+function planDivisionMaterials(ns, divisionName) {
   const corp = ns.corporation;
   const division = corp.getDivision(divisionName);
   const cities = division.cities.filter((city) => corp.hasWarehouse(divisionName, city));
@@ -520,19 +531,88 @@ function buyDivisionMaterials(ns, divisionName) {
 
   const plannedCostRate = plans.reduce((sum, plan) => sum + plan.costRate, 0);
 
-  for (const plan of plans) {
-    corp.buyMaterial(divisionName, plan.source, plan.material, plan.buyRate);
-    if (!plan.exports) continue;
-    for (const city of cities) {
-      setExportRoute(ns, divisionName, cities, plan.source, city, plan.material, plan.exports.get(city));
+  return { plannedCostRate, plans };
+}
+
+/**
+ * Use one scale for all divisions so the order of divisions cannot starve later ones.
+ * Export rates must track the purchases that supply them.
+ * @param {NS} ns
+ * @param {Map<string, ReturnType<typeof planDivisionMaterials>>} materialPlans
+ * @param {number} budget
+ * @param {number} reserve
+ */
+function applyBoostBudget(ns, materialPlans, budget, reserve) {
+  const funds = ns.corporation.getCorporation().funds;
+  const requested =
+    [...materialPlans.values()].reduce((sum, entry) => sum + entry.plannedCostRate, 0) * CORPORATION_CYCLE_SECONDS;
+  const available = reserve > 0 ? Math.max(0, funds - reserve) : Infinity;
+  const limit = Math.min(budget, available);
+  const scale = requested > 0 ? Math.min(1, limit / requested) : 1;
+  for (const [division, entry] of materialPlans) {
+    entry.plannedCostRate *= scale;
+    for (const plan of entry.plans) {
+      plan.buyRate *= scale;
+      plan.costRate *= scale;
+      if (plan.exports) {
+        for (const [city, rate] of plan.exports) plan.exports.set(city, rate * scale);
+      }
+    }
+    try {
+      for (const plan of entry.plans) {
+        ns.corporation.buyMaterial(division, plan.source, plan.material, plan.buyRate);
+        if (!plan.exports) continue;
+        const cities = [...plan.exports.keys()];
+        for (const [city, amount] of plan.exports) {
+          setExportRoute(ns, division, cities, plan.source, city, plan.material, amount);
+        }
+      }
+    } catch (error) {
+      ns.print(`WARN: Could not apply boost orders for ${division}: ${String(error)}`);
     }
   }
+  return {
+    budget: Number.isFinite(budget) ? budget : null,
+    reserve,
+    funds,
+    requested,
+    planned: requested * scale,
+    scale,
+  };
+}
 
-  return { plannedCostRate, plans };
+/**
+ * @param {NS} ns
+ * @param {string} flag
+ * @param {number} fallback
+ */
+function readLimit(ns, flag, fallback) {
+  if (ns.args.some((arg) => String(arg).startsWith(flag + '='))) {
+    ns.tprint(`ERROR: Use a space after ${flag}, for example ${flag} 1000000.`);
+    return null;
+  }
+  const index = ns.args.indexOf(flag);
+  if (index < 0) return fallback;
+  const raw = ns.args[index + 1];
+  const value = Number(raw);
+  if (
+    typeof raw === 'boolean' ||
+    !String(raw).trim() ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    ns.args.lastIndexOf(flag) !== index
+  ) {
+    ns.tprint(`ERROR: Specify ${flag} once with a nonnegative dollar amount.`);
+    return null;
+  }
+  return value;
 }
 
 /** @param {NS} ns */
 export async function main(ns) {
+  const budget = readLimit(ns, '--boost-budget', Infinity);
+  const reserve = readLimit(ns, '--cash-reserve', 0);
+  if (budget === null || reserve === null) return;
   killOlderInstances(ns);
   ns.disableLog('sleep');
 
@@ -558,11 +638,12 @@ export async function main(ns) {
     const materialPlans = new Map();
     for (const divisionName of ns.corporation.getCorporation().divisions) {
       try {
-        materialPlans.set(divisionName, buyDivisionMaterials(ns, divisionName));
+        materialPlans.set(divisionName, planDivisionMaterials(ns, divisionName));
       } catch (error) {
         ns.print(`WARN: Could not manage materials for ${divisionName}: ${String(error)}`);
       }
     }
+    const boostBudget = applyBoostBudget(ns, materialPlans, budget, reserve);
     try {
       manageProductionExports(ns);
     } catch (error) {
@@ -570,7 +651,7 @@ export async function main(ns) {
     }
     if (telemetryEnabled) {
       try {
-        writeTelemetry(ns, materialPlans);
+        writeTelemetry(ns, materialPlans, boostBudget);
       } catch (error) {
         ns.print(`WARN: Could not write corporation telemetry: ${String(error)}`);
       }

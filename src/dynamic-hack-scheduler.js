@@ -19,13 +19,15 @@
  * Options:
  *   --status-interval=N  Dashboard refresh interval in milliseconds (minimum 250).
  *   --event-only         Disable dashboard refreshes and retain event logging.
+ *   --share              Use spare RAM for faction reputation via share.js.
  *   --xp                 Fill spare RAM with preemptible grow XP on joesguns.
  *
  * The tracking snapshot remains active in dashboard and event-only modes. It
  * contains batches, prep jobs, allocations, target status, the latest failure,
- * dashboard settings, and the 50 most recent dispatch attempts. XP workers are
- * reclaimed before prep dispatches or pipeline refills. Restart without --xp to
- * disable XP overflow; the former joesguns-xp.js command is retired.
+ * dashboard settings, and the 50 most recent dispatch attempts. Both overflow modes yield
+ * to prep and pipeline refills. With both flags, share gets up to half of each
+ * host's spare RAM (whole threads), XP gets the rest. Stop the existing owner
+ * by PID and relaunch to change flags. Stop any legacy shareRam.js loop first.
  *
  * Stop the owner with:
  *   kill dynamic-hack-scheduler.js home
@@ -87,7 +89,7 @@ function getStockInfluence(ns, targetName) {
     if (age > 300000) return null;
 
     return instructions.direction; // 'up' or 'down'
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -100,11 +102,13 @@ const WEAKEN = 'weaken.js';
 const GROW = 'grow.js';
 const HACK = 'hack.js';
 // Increment whenever a deployed scheduler must replace an already-running copy.
-const SINGLETON_VERSION = 8;
+const SINGLETON_VERSION = 9;
 const VERSION_ARG = '--scheduler-version=';
 const EXEC_FAILURE_ARG = '--test-fail-exec-after=';
 const STATUS_INTERVAL_ARG = '--status-interval=';
 const EVENT_ONLY_ARG = '--event-only';
+const SHARE = 'share.js';
+const SHARE_JOB_PREFIX = 'scheduler-share-';
 const XP_ARG = '--xp';
 const DEFAULT_STATUS_INTERVAL = 2_000;
 const MIN_STATUS_INTERVAL = 250;
@@ -285,21 +289,29 @@ function statusOptions(args) {
   return { valid: true, eventOnly, interval };
 }
 
-function xpProcesses(ns, workers) {
-  return workers.flatMap((worker) =>
-    ns
-      .ps(worker.name)
-      .filter((process) => process.filename === GROW && String(process.args[3] ?? '').startsWith(XP_JOB_PREFIX))
-      .map((process) => ({ host: worker.name, ...process })),
-  );
+/** Only reclaim our tagged overflow. A manual share.js process has no scheduler ID.
+ * @param {ReturnType<NS['ps']>[number]} process
+ */
+function overflowMode(process) {
+  if (process.filename === SHARE && String(process.args[0] ?? '').startsWith(SHARE_JOB_PREFIX)) return 'share';
+  if (process.filename === GROW && String(process.args[3] ?? '').startsWith(XP_JOB_PREFIX)) return 'xp';
+  return null;
 }
 
-function reclaimXpRam(ns, workers) {
-  let killed = 0;
-  for (const process of xpProcesses(ns, workers)) {
-    if (ns.kill(process.pid, process.host)) killed += 1;
+/**
+ * @param {NS} ns
+ * @param {{name: string}[]} workers
+ * @param {boolean} xpEnabled
+ * @param {boolean} shareEnabled
+ * @param {boolean} needsRam
+ */
+function reclaimOverflow(ns, workers, xpEnabled, shareEnabled, needsRam) {
+  for (const { name } of workers) {
+    for (const process of ns.ps(name)) {
+      const mode = overflowMode(process);
+      if (mode && (needsRam || !(mode === 'xp' ? xpEnabled : shareEnabled))) ns.kill(process.pid, name);
+    }
   }
-  return killed;
 }
 
 function schedulerNeedsRam(ns, viableTargets, trackedBatches, trackedPreps) {
@@ -315,19 +327,55 @@ function schedulerNeedsRam(ns, viableTargets, trackedBatches, trackedPreps) {
   return false;
 }
 
-function fillXpRam(ns, workers, enabled) {
-  if (!enabled || !ns.hasRootAccess(XP_TARGET)) return 0;
-  const ramPerThread = ns.getScriptRam(GROW, 'home');
-  if (ramPerThread <= 0) return 0;
-  let launched = 0;
-  for (const worker of workers) {
-    const threads = Math.floor(freeRam(ns, worker.name) / ramPerThread);
-    if (threads <= 0) continue;
-    const id = `${XP_JOB_PREFIX}${Date.now().toString(36)}-${worker.name}-${idSequence++}`;
-    const pid = ns.exec(GROW, worker.name, threads, XP_TARGET, false, 0, id);
-    if (pid !== 0) launched += 1;
+/**
+ * @param {NS} ns
+ * @param {{name: string}[]} workers
+ * @param {boolean} xpEnabled
+ * @param {boolean} shareEnabled
+ */
+function fillOverflow(ns, workers, xpEnabled, shareEnabled) {
+  const stats = { xpEnabled, shareEnabled, xpWorkers: 0, xpThreads: 0, shareWorkers: 0, shareThreads: 0 };
+  const xpCost = xpEnabled && ns.hasRootAccess(XP_TARGET) ? ns.getScriptRam(GROW, 'home') : 0;
+  const shareCost = shareEnabled ? ns.getScriptRam(SHARE, 'home') : 0;
+  for (const { name } of workers) {
+    let sharing = 0;
+    let growing = 0;
+    for (const process of ns.ps(name)) {
+      const mode = overflowMode(process);
+      if (mode === 'share') {
+        sharing += process.threads;
+        stats.shareWorkers++;
+      } else if (mode === 'xp') {
+        growing += process.threads;
+        stats.xpWorkers++;
+      }
+    }
+    stats.shareThreads += sharing;
+    stats.xpThreads += growing;
+    if (!shareCost && !xpCost) continue;
+    let free = freeRam(ns, name);
+    // Include existing workers so staggered completions don't skew the split.
+    const pool = free + sharing * shareCost + growing * xpCost;
+    const shareTarget = xpCost ? pool / 2 - sharing * shareCost : free;
+    const threads = shareCost > 0 ? Math.floor(Math.min(free, shareTarget) / shareCost) : 0;
+    if (threads > 0 && (ns.fileExists(SHARE, name) || ns.scp(SHARE, name, 'home'))) {
+      const id = SHARE_JOB_PREFIX + Date.now().toString(36) + '-' + name + '-' + idSequence++;
+      if (ns.exec(SHARE, name, threads, id)) {
+        stats.shareWorkers++;
+        stats.shareThreads += threads;
+        free -= threads * shareCost;
+      }
+    }
+    const xpThreads = xpCost > 0 ? Math.floor(free / xpCost) : 0;
+    if (xpThreads > 0) {
+      const id = XP_JOB_PREFIX + Date.now().toString(36) + '-' + name + '-' + idSequence++;
+      if (ns.exec(GROW, name, xpThreads, XP_TARGET, false, 0, id)) {
+        stats.xpWorkers++;
+        stats.xpThreads += xpThreads;
+      }
+    }
   }
-  return launched;
+  return stats;
 }
 
 function launchBatchPlan(ns, targetName, batchId, plan) {
@@ -427,8 +475,8 @@ function reconcileBatches(ns, trackedBatches, workers) {
         process.filename === HACK
           ? ns.getHackTime(target)
           : process.filename === GROW
-          ? ns.getGrowTime(target)
-          : ns.getWeakenTime(target);
+            ? ns.getGrowTime(target)
+            : ns.getWeakenTime(target);
       const operation = {
         pid: process.pid,
         host: worker.name,
@@ -487,8 +535,8 @@ function reconcilePreps(ns, trackedPreps, workers) {
         process.filename === GROW
           ? ns.getGrowTime(target)
           : process.filename === HACK
-          ? ns.getHackTime(target)
-          : ns.getWeakenTime(target);
+            ? ns.getHackTime(target)
+            : ns.getWeakenTime(target);
       const operation = {
         pid: process.pid,
         host: worker.name,
@@ -814,11 +862,11 @@ function boundedFailure(failure, width = 65) {
   return text.length <= width ? text : `${text.slice(0, width - 1)}…`;
 }
 
-function renderStatus(ns, targetStatuses, trackedBatches, trackedPreps, latestFailure, activeXpWorkers) {
+function renderStatus(ns, targetStatuses, trackedBatches, trackedPreps, latestFailure, overflow) {
   ns.clearLog();
-  const xpThreads = activeXpWorkers.reduce((total, process) => total + process.threads, 0);
+  ns.print(`Dynamic scheduler v${SINGLETON_VERSION} | batches=${trackedBatches.size} preps=${trackedPreps.size}`);
   ns.print(
-    `Dynamic scheduler v${SINGLETON_VERSION} | batches=${trackedBatches.size} preps=${trackedPreps.size} xp=${activeXpWorkers.length}/${xpThreads}t`,
+    `Overflow: xp=${overflow.xpWorkers}/${overflow.xpThreads}t share=${overflow.shareWorkers}/${overflow.shareThreads}t`,
   );
   ns.print(
     `${fitColumn('TARGET', 20)} ${fitColumn('STATE', 12)} ${fitColumn('PIPE', 6)} ${fitColumn('PREP', 8)} ${fitColumn(
@@ -848,6 +896,11 @@ export async function main(ns) {
     return;
   }
   const xpEnabled = ns.args.some((arg) => String(arg) === XP_ARG);
+  const shareEnabled = ns.args.includes('--share');
+  if (shareEnabled && !ns.fileExists(SHARE, 'home')) {
+    ns.tprint('ERROR: --share requires share.js on home.');
+    return;
+  }
   if (!claimSchedulerSingleton(ns)) return;
 
   // The live dashboard owns the tail contents. Netscript API calls otherwise
@@ -903,9 +956,8 @@ export async function main(ns) {
       return scoreB - scoreA;
     });
 
-    // XP workers are deliberately preemptible. Remove them before any target
-    // needs prep or a pipeline slot so atomic scheduler planning sees the RAM.
-    if (!xpEnabled || schedulerNeedsRam(ns, viableTargets, trackedBatches, trackedPreps)) reclaimXpRam(ns, workers);
+    const needsRam = (xpEnabled || shareEnabled) && schedulerNeedsRam(ns, viableTargets, trackedBatches, trackedPreps);
+    reclaimOverflow(ns, workers, xpEnabled, shareEnabled, needsRam);
 
     const targetStatuses = [];
     // Finish existing batches, prep exactly once, then refill the pipeline.
@@ -990,8 +1042,7 @@ export async function main(ns) {
       status.nextLanding = landings.length > 0 ? Math.min(...landings) : null;
     }
     targetStatuses.sort((a, b) => targetOrder.get(a.target) - targetOrder.get(b.target));
-    fillXpRam(ns, workers, xpEnabled);
-    const activeXpWorkers = xpProcesses(ns, workers);
+    const overflow = fillOverflow(ns, workers, xpEnabled, shareEnabled);
     publishTrackingSnapshot(
       ns,
       trackedBatches,
@@ -1003,14 +1054,12 @@ export async function main(ns) {
       {
         eventOnly: dashboardOptions.eventOnly,
         statusInterval: dashboardOptions.interval,
-        xpEnabled,
-        xpWorkers: activeXpWorkers.length,
-        xpThreads: activeXpWorkers.reduce((total, process) => total + process.threads, 0),
+        ...overflow,
       },
     );
     initialRecoveryPass = false;
     if (!dashboardOptions.eventOnly && Date.now() - lastStatusAt >= dashboardOptions.interval) {
-      renderStatus(ns, targetStatuses, trackedBatches, trackedPreps, operationalState.latestFailure, activeXpWorkers);
+      renderStatus(ns, targetStatuses, trackedBatches, trackedPreps, operationalState.latestFailure, overflow);
       lastStatusAt = Date.now();
     }
 
