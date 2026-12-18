@@ -4,10 +4,12 @@
  * Start on home with tracking port 20:
  *   run dynamic-hack-scheduler.js 20
  *
- * The launcher replaces an older scheduler version and becomes the single
- * network-wide owner. Starting the same version again is safe: it reports the
- * existing PID and exits. A replacement leaves active workers running and
- * reconstructs their tracking state, avoiding duplicate prep jobs or pipelines.
+ * Relaunch with the full desired configuration, for example:
+ *   run dynamic-hack-scheduler.js 19 --xp --share --status-interval=500
+ * Omitted flags revert to defaults. Omit the port (1-20) to disable tracking.
+ * Unchanged options keep the current PID. Changed options start a new owner
+ * that recovers live prep and batch workers. Reopen the tail on the new PID.
+ * The previous port retains its last snapshot and stops receiving updates.
  *
  * The tail window displays a fixed-width dashboard every two seconds with each
  * target's state, pipeline depth, active prep kind, and next landing time. Target
@@ -17,6 +19,7 @@
  *   run test-scripts/batch-tracking-report.js 20
  *
  * Options:
+ *   --version            Print the installed version without changing the running scheduler.
  *   --status-interval=N  Dashboard refresh interval in milliseconds (minimum 250).
  *   --event-only         Disable dashboard refreshes and retain event logging.
  *   --share              Use spare RAM for faction reputation via share.js.
@@ -26,11 +29,10 @@
  * contains batches, prep jobs, allocations, target status, the latest failure,
  * dashboard settings, and the 50 most recent dispatch attempts. Both overflow modes yield
  * to prep and pipeline refills. With both flags, share gets up to half of each
- * host's spare RAM (whole threads), XP gets the rest. Stop the existing owner
- * by PID and relaunch to change flags. Stop any legacy shareRam.js loop first.
+ * host's spare RAM (whole threads), XP gets the rest. Stop any legacy shareRam.js loop first.
  *
  * Stop the owner with:
- *   kill dynamic-hack-scheduler.js home
+ *   kill <PID>
  *
  * Delayed workers are intentionally left running. Use global-killall.js only if
  * all other work should also stop.
@@ -102,7 +104,7 @@ const WEAKEN = 'weaken.js';
 const GROW = 'grow.js';
 const HACK = 'hack.js';
 // Increment whenever a deployed scheduler must replace an already-running copy.
-const SINGLETON_VERSION = 9;
+export const SINGLETON_VERSION = 10;
 const VERSION_ARG = '--scheduler-version=';
 const EXEC_FAILURE_ARG = '--test-fail-exec-after=';
 const STATUS_INTERVAL_ARG = '--status-interval=';
@@ -151,9 +153,11 @@ function schedulerVersion(args) {
 
 /**
  * Bootstrap a version-tagged singleton and replace incompatible owners without
- * touching their worker processes. Returns true only for the persistent owner.
+ * touching their worker processes. Returns ownership details only for the persistent owner.
+ * @param {NS} ns
+ * @param {ReturnType<typeof schedulerOptions>} options
  */
-function claimSchedulerSingleton(ns) {
+function claimSchedulerSingleton(ns, options) {
   const scriptName = ns.getScriptName();
   const currentVersion = schedulerVersion(ns.args);
   const schedulers = getAllServerNames(ns, false).flatMap((host) =>
@@ -163,43 +167,39 @@ function claimSchedulerSingleton(ns) {
       .map((process) => ({ host, ...process, version: schedulerVersion(process.args) })),
   );
 
-  if (currentVersion === 0) {
-    const newerOwner = schedulers.find((process) => process.version > SINGLETON_VERSION);
-    if (newerOwner) {
-      ns.tprint(`${scriptName}: newer scheduler v${newerOwner.version} is already running as PID ${newerOwner.pid}.`);
-      return false;
-    }
-
-    const currentOwner = schedulers.find((process) => process.version === SINGLETON_VERSION);
-    if (currentOwner) {
-      ns.tprint(`${scriptName}: scheduler v${SINGLETON_VERSION} is already running as PID ${currentOwner.pid}.`);
-      return false;
-    }
-
-    let replaced = 0;
-    for (const process of schedulers.filter((candidate) => candidate.version < SINGLETON_VERSION)) {
-      if (ns.kill(process.pid, process.host)) replaced += 1;
-    }
-    if (replaced > 0) {
-      ns.tprint(`${scriptName}: replaced ${replaced} older scheduler instance${replaced === 1 ? '' : 's'}.`);
-    }
-
-    // spawn frees this launcher's RAM before starting the persistent, tagged owner.
-    ns.spawn(scriptName, 1, ...ns.args, `${VERSION_ARG}${SINGLETON_VERSION}`);
+  const newerOwner = schedulers.find((process) => process.version > SINGLETON_VERSION);
+  if (newerOwner) {
+    ns.tprint(`${scriptName}: newer scheduler v${newerOwner.version} is already running as PID ${newerOwner.pid}.`);
     return false;
   }
 
-  const newerOwner = schedulers.find((process) => process.version > currentVersion);
-  if (newerOwner) return false;
-
-  for (const process of schedulers) {
-    if (process.version < currentVersion) ns.kill(process.pid, process.host);
+  const currentOwner = schedulers.find((process) => process.version === SINGLETON_VERSION);
+  const previous = currentOwner && schedulerOptions(currentOwner.args);
+  if (previous && JSON.stringify(previous) === JSON.stringify(options)) {
+    ns.tprint(`${scriptName}: scheduler v${SINGLETON_VERSION} is already running as PID ${currentOwner.pid}.`);
+    return false;
   }
 
-  const sameVersionOwners = schedulers.filter((process) => process.version === currentVersion);
-  if (sameVersionOwners.some((process) => process.pid < ns.pid)) return false;
-  for (const process of sameVersionOwners) ns.kill(process.pid, process.host);
-  return true;
+  if (currentVersion === 0) {
+    // Keep the owner running even if the replacement cannot start.
+    ns.spawn(scriptName, { threads: 1, spawnDelay: 0 }, ...ns.args, `${VERSION_ARG}${SINGLETON_VERSION}`);
+    return false;
+  }
+
+  // A newer concurrent launch takes precedence. Never dispatch alongside a live owner.
+  if (schedulers.some((p) => p.version === currentVersion && p.pid > ns.pid)) return false;
+  for (const process of schedulers) {
+    if (!ns.kill(process.pid) && ns.isRunning(process.pid)) {
+      ns.tprint(`${scriptName}: could not replace PID ${process.pid}.`);
+      return false;
+    }
+  }
+  if (schedulers.length) ns.tprint(`Scheduler v${SINGLETON_VERSION} replaced previous scheduler. New PID ${ns.pid}.`);
+  return {
+    rebalance:
+      schedulers.length > 0 &&
+      (previous?.xpEnabled !== options.xpEnabled || previous?.shareEnabled !== options.shareEnabled),
+  };
 }
 
 function times(ns, target) {
@@ -267,26 +267,47 @@ function planBatchDispatch(ns, workers, operationSpecs) {
   return { complete: true, allocations, missing: null };
 }
 
-function configuredExecFailure(ns) {
-  const marker = ns.args.find((arg) => String(arg).startsWith(EXEC_FAILURE_ARG));
+/** @param {NS['args']} args */
+function configuredExecFailure(args) {
+  const marker = args.find((arg) => String(arg).startsWith(EXEC_FAILURE_ARG));
   if (marker === undefined) return null;
-  const count = Number(String(marker).slice(EXEC_FAILURE_ARG.length));
-  return Number.isInteger(count) && count >= 0 ? count : null;
+  const value = String(marker).slice(EXEC_FAILURE_ARG.length);
+  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
 }
 
-function statusOptions(args) {
-  const eventOnly = args.some((arg) => String(arg) === EVENT_ONLY_ARG);
-  const markers = args.filter((arg) => String(arg).startsWith(STATUS_INTERVAL_ARG));
-  if (markers.length > 1) return { valid: false, error: `${STATUS_INTERVAL_ARG} may only be supplied once.` };
-  if (markers.length === 0) return { valid: true, eventOnly, interval: DEFAULT_STATUS_INTERVAL };
-  const interval = Number(String(markers[0]).slice(STATUS_INTERVAL_ARG.length));
-  if (!Number.isFinite(interval) || !Number.isInteger(interval) || interval < MIN_STATUS_INTERVAL) {
-    return {
-      valid: false,
-      error: `${STATUS_INTERVAL_ARG} must be an integer of at least ${MIN_STATUS_INTERVAL} milliseconds.`,
-    };
+/** @param {NS['args']} args */
+function schedulerOptions(args) {
+  let trackingPort = null;
+  let interval = DEFAULT_STATUS_INTERVAL;
+  const seen = new Set();
+  for (const arg of args) {
+    const text = String(arg);
+    const key = text.split('=')[0];
+    if (seen.has(key)) return { error: `${key} may only be supplied once.` };
+    seen.add(key);
+    if ([XP_ARG, '--share', EVENT_ONLY_ARG].includes(text)) continue;
+    if (text.startsWith(STATUS_INTERVAL_ARG)) {
+      interval = Number(text.slice(STATUS_INTERVAL_ARG.length));
+      if (!Number.isSafeInteger(interval) || interval < MIN_STATUS_INTERVAL) {
+        return { error: `${STATUS_INTERVAL_ARG} must be an integer of at least ${MIN_STATUS_INTERVAL} milliseconds.` };
+      }
+      continue;
+    }
+    if (text === VERSION_ARG + SINGLETON_VERSION) continue;
+    if (text.startsWith(EXEC_FAILURE_ARG) && configuredExecFailure(args) !== null) continue;
+    if (!/^\d+$/.test(text) || trackingPort !== null || Number(text) < 1 || Number(text) > 20) {
+      return { error: `Invalid argument "${text}". Supply at most one tracking port (1-20) and supported flags.` };
+    }
+    trackingPort = Number(text);
   }
-  return { valid: true, eventOnly, interval };
+  return {
+    trackingPort,
+    eventOnly: args.includes(EVENT_ONLY_ARG),
+    interval,
+    xpEnabled: args.includes(XP_ARG),
+    shareEnabled: args.includes('--share'),
+    failAfter: configuredExecFailure(args),
+  };
 }
 
 /** Only reclaim our tagged overflow. A manual share.js process has no scheduler ID.
@@ -381,7 +402,7 @@ function fillOverflow(ns, workers, xpEnabled, shareEnabled) {
 function launchBatchPlan(ns, targetName, batchId, plan) {
   const operations = [];
   const influence = getStockInfluence(ns, targetName);
-  const failAfter = configuredExecFailure(ns);
+  const failAfter = configuredExecFailure(ns.args);
 
   for (const allocation of plan.allocations) {
     const delay = Math.max(0, Math.floor(allocation.end - allocation.actionTime - Date.now()));
@@ -890,26 +911,26 @@ function renderStatus(ns, targetStatuses, trackedBatches, trackedPreps, latestFa
 |* Main Loop                                                                   *|
 \*******************************************************************************/
 export async function main(ns) {
-  const dashboardOptions = statusOptions(ns.args);
-  if (!dashboardOptions.valid) {
-    ns.tprint(`${ns.getScriptName()}: ${dashboardOptions.error}`);
+  if (ns.args.length === 1 && ns.args[0] === '--version') {
+    ns.tprint(`Installed scheduler v${SINGLETON_VERSION}`);
     return;
   }
-  const xpEnabled = ns.args.some((arg) => String(arg) === XP_ARG);
-  const shareEnabled = ns.args.includes('--share');
+  const options = schedulerOptions(ns.args);
+  if ('error' in options) {
+    ns.tprint(`${ns.getScriptName()}: ${options.error}`);
+    return;
+  }
+  const { xpEnabled, shareEnabled, trackingPort, eventOnly, interval } = options;
   if (shareEnabled && !ns.fileExists(SHARE, 'home')) {
     ns.tprint('ERROR: --share requires share.js on home.');
     return;
   }
-  if (!claimSchedulerSingleton(ns)) return;
+  const owner = claimSchedulerSingleton(ns, options);
+  if (!owner) return;
 
   // The live dashboard owns the tail contents. Netscript API calls otherwise
   // append their own lines immediately after every refresh and displace it.
   ns.disableLog('ALL');
-
-  const requestedPort = Number(ns.args.find((arg) => Number.isInteger(Number(arg))));
-  const trackingPort =
-    Number.isInteger(requestedPort) && requestedPort >= 1 && requestedPort <= 20 ? requestedPort : null;
 
   // This registry intentionally lives outside the loop so state persists between iterations.
   const trackedBatches = new Map();
@@ -957,7 +978,7 @@ export async function main(ns) {
     });
 
     const needsRam = (xpEnabled || shareEnabled) && schedulerNeedsRam(ns, viableTargets, trackedBatches, trackedPreps);
-    reclaimOverflow(ns, workers, xpEnabled, shareEnabled, needsRam);
+    reclaimOverflow(ns, workers, xpEnabled, shareEnabled, needsRam || (initialRecoveryPass && owner.rebalance));
 
     const targetStatuses = [];
     // Finish existing batches, prep exactly once, then refill the pipeline.
@@ -997,9 +1018,9 @@ export async function main(ns) {
           );
           if (result.prep) {
             trackedPreps.set(result.prep.id, result.prep);
-            if (dashboardOptions.eventOnly) logLaunch(ns, 'PREP', result.prep);
+            if (eventOnly) logLaunch(ns, 'PREP', result.prep);
           }
-          if (dashboardOptions.eventOnly && result.status !== 'complete') {
+          if (eventOnly && result.status !== 'complete') {
             ns.print(`WARN: prep dispatch for ${target.name} ${result.status}: ${result.reason}`);
           }
         }
@@ -1028,7 +1049,7 @@ export async function main(ns) {
       );
       const currentBatches = activeBatchesForTarget(trackedBatches, target.name);
       for (const batch of currentBatches) {
-        if (dashboardOptions.eventOnly && !before.has(batch.id)) logLaunch(ns, 'BATCH', batch);
+        if (eventOnly && !before.has(batch.id)) logLaunch(ns, 'BATCH', batch);
       }
       targetStatuses.push({ target: target.name, state: 'batching', pipeline: currentBatches.length });
     }
@@ -1052,13 +1073,13 @@ export async function main(ns) {
       dispatchAttempts,
       operationalState.latestFailure,
       {
-        eventOnly: dashboardOptions.eventOnly,
-        statusInterval: dashboardOptions.interval,
+        eventOnly,
+        statusInterval: interval,
         ...overflow,
       },
     );
     initialRecoveryPass = false;
-    if (!dashboardOptions.eventOnly && Date.now() - lastStatusAt >= dashboardOptions.interval) {
+    if (!eventOnly && Date.now() - lastStatusAt >= interval) {
       renderStatus(ns, targetStatuses, trackedBatches, trackedPreps, operationalState.latestFailure, overflow);
       lastStatusAt = Date.now();
     }

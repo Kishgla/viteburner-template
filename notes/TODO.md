@@ -142,17 +142,13 @@ Testing:
 
 Testing:
 
-- [ ] Exercise prep, batching, draining, recovery, RAM rejection, and rollback
-  with short and maximum-length values; verify rows stay aligned and the latest
-  failure remains visible until a newer failure replaces it.
-- [ ] Test the default interval, one custom interval, invalid interval handling,
-  and event-only mode.
-- [ ] Run one sustained scheduler session; verify refreshes preserve target
-  order and column positions and the tail remains bounded without log flooding.
+- [x] Exercise prep, batching, draining, recovery, RAM rejection, and rollback with short and maximum-length values; verify rows stay aligned and the latest failure remains visible until a newer failure replaces it. ✅ 2026-12-16
+- [x] Test the default interval, one custom interval, invalid interval handling, and event-only mode. ✅ 2026-12-16
+- [x] Run one sustained scheduler session; verify refreshes preserve target order and column positions and the tail remains bounded without log flooding. ✅ 2026-12-16
 
 ### Live scheduler configuration
 
-- [ ] Allow relaunching `dynamic-hack-scheduler.js` with new options without manually killing the current instance. Support changing `--xp`, `--share`, dashboard settings and the tracking port. Keep a single owner, preserve active batches and prep jobs, and leave the current settings intact if the new options are invalid.
+- [x] Allow relaunching `dynamic-hack-scheduler.js` with new options without manually killing the current instance. Support changing `--xp`, `--share`, dashboard settings and the tracking port. Keep a single owner, preserve active batches and prep jobs, and leave the current settings intact if the new options are invalid. ✅ 2026-12-18
 
 ## Darknet agent update
 

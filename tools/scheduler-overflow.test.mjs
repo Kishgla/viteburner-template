@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { main } from '../src/dynamic-hack-scheduler.js';
+import { main, SINGLETON_VERSION } from '../src/dynamic-hack-scheduler.js';
 import { main as checkStatus } from '../src/test-scripts/scheduler-status-test.js';
 
 function fixture() {
@@ -50,7 +50,7 @@ function fixture() {
     },
   };
   async function tick(...flags) {
-    ns.args = [20, ...flags, '--scheduler-version=9'];
+    ns.args = [20, ...flags, `--scheduler-version=${SINGLETON_VERSION}`];
     await assert.rejects(main(ns), stop);
     await checkStatus({ ...ns, args: [20] });
     return JSON.parse(snapshot).dashboard;
