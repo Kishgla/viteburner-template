@@ -154,24 +154,30 @@ Testing:
 
 ### Implement file processing
 
-- [ ] Define the supported purpose and handling rules for `.cache`, `.txt`, `.lit`, `.msg`, and `.json` files.
-- [ ] Replace the unused single-cache lookup with processing for every relevant file on the host.
-- [ ] Parse structured files safely and preserve raw content when parsing fails.
-- [ ] Extract authentication clues, credentials, model information, and other actionable data.
-- [ ] Store processed-file metadata so unchanged files are not reread and logged every loop.
-- [ ] Associate discovered information with the source host in the darknet map.
-- [ ] Decide which files or extracted results should be copied back to `home`.
-- [ ] Add concise logging for new information, parse failures, and skipped files.
-- [ ] Ensure processing never overwrites or deletes discovered files.
+See [[Darknet file processing]] for the handling rules, home inventory, local map format and recovery behavior.
 
-Testing:
+- [x] Define the supported purpose and handling rules for `.cache`, `.txt`, `.lit`, `.msg`, and `.json` files. ✅ 2026-12-18
+- [x] Replace the unused single-cache lookup with processing for every relevant file on the host. ✅ 2026-12-18
+- [x] Parse structured files safely and preserve raw content when parsing fails. ✅ 2026-12-18
+- [x] Extract authentication clues, credentials, model information, and other actionable data. ✅ 2026-12-18
+- [x] Store processed-file metadata so unchanged files are not reread and logged every loop. ✅ 2026-12-18
+- [x] Associate discovered information with the source host in the darknet map. ✅ 2026-12-18
+- [x] Keep an inventory manager running on `home`. Archive readable files and record cache rewards and oversized file metadata. ✅ 2026-12-18
+- [x] Reuse exact matches and number conflicting copies while preserving source hosts and original files. ✅ 2026-12-18
+- [x] Add concise logging for new information, parse failures, and skipped files. ✅ 2026-12-18
+- [x] Preserve discovered files except consumable caches. ✅ 2026-12-18
+- [x] Open each cache on its host, print the reward to the terminal, show a toast and save the reward and karma change. ✅ 2026-12-18
 
-- [ ] Run one table-driven file-processing test covering every supported
+Tested with simulated Netscript hosts via `node --test tools/darknet*.test.mjs`.
+
+- [x] Run one table-driven file-processing test covering every supported
   extension, multiple caches, and malformed, empty, duplicate, and oversized
-  inputs; verify failures do not stop scanning or propagation.
-- [ ] Verify unchanged files are skipped and changed files are reprocessed.
-- [ ] Verify extracted data is attributed to the source host and survives map
-  updates.
+  inputs. Verify failures do not stop scanning or propagation. ✅ 2026-12-18
+- [x] Verify unchanged files are skipped and changed files are reprocessed. ✅ 2026-12-18
+- [x] Verify extracted data is attributed to the source host and survives map
+  updates. ✅ 2026-12-18
+- [x] Verify home startup, duplicate launches, conflicting files, replay, full ports and recovery after an interrupted save. ✅ 2026-12-18
+- [x] Verify cache retries, one terminal message and toast per successful opening, reward file processing and receipt delivery after restart. ✅ 2026-12-18
 
 ### Extend the server solver
 

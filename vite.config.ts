@@ -16,7 +16,8 @@ export default defineConfig({
   viteburner: {
     watch: [{ pattern: 'src/**/*.{js,ts}', transform: true }, { pattern: 'src/**/*.{script,txt}' }],
     download: {
-      location: (file) => (file.startsWith('stock-influence/') ? null : `src/${file}`),
+      location: (file) =>
+        /^\/?(stock-influence\/|darknet\/(files\/|inventory\.json$))/.test(file) ? null : `src/${file}`,
     },
     sourcemap: 'inline',
   },
