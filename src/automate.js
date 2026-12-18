@@ -3,11 +3,13 @@ export async function main(ns) {
   const host = "home";
 
   const scripts = [
-    { file: "dynamic-hack-scheduler.js", args: [] },
+    { file: "dynamic-hack-scheduler.js", args: ["--xp"] },
     { file: "hacknet-automator.js", args: [] },
     { file: "purchase-servers.js", args: [] },
     { file: "gang-manager.js", args: [] },
     { file: "Stock-trader.js", args: [] },
+    { file: "bitnode-progress.js", args: [] },
+    { file: "darknet-agent.js", args: [] },
   ];
 
   const processes = ns.ps(host);
