@@ -92,6 +92,8 @@ test('a failed read reports its location and stops immediately', async () => {
 
 const type = 'Subarray with Maximum Sum';
 const graphType = 'Proper 2-Coloring of a Graph';
+const pathType = 'Minimum Path Sum in a Triangle';
+const playerPath = [[6], [4, 6], [6, 2, 3], [4, 9, 4, 5]];
 
 function known(data, reward = 'cash') {
   return { ...unknown, type, data, submit: () => reward };
@@ -101,22 +103,89 @@ function graph(data) {
   return { ...known(data, 'graph reward'), type: graphType, description: 'Color the vertices.' };
 }
 
+function pathContract(data) {
+  return { ...known(data, 'path reward'), type: pathType, description: 'Find the minimum path sum.' };
+}
+
+test('main submits 16 once for the player triangle on hong-fang-tea', async () => {
+  const file = 'contract-n7AoFe.cct';
+  const host = 'hong-fang-tea';
+  const contract = { ...pathContract(playerPath), numTriesRemaining: () => 10 };
+  const mock = game({ [host]: { [file]: contract } });
+  mock.ns.scan = (name) => (name === 'home' ? [host] : []);
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.attempts, [[host, file, 16]]);
+  assert.deepEqual(mock.alerts, []);
+  assert.match(mock.output.join('\n'), /path reward.*Solved 1/s);
+});
+
+test('preview shows the player triangle and candidate without spending any of the 10 tries', async () => {
+  let tries = 10;
+  const contract = { ...pathContract(playerPath), numTriesRemaining: () => tries, submit: () => --tries };
+  const mock = game({ 'hong-fang-tea': { 'contract-n7AoFe.cct': contract, 'later.cct': known([42]) } });
+  mock.ns.scan = () => ['hong-fang-tea'];
+  mock.ns.args = ['--preview'];
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.reads, [['hong-fang-tea', 'contract-n7AoFe.cct']]);
+  assert.deepEqual(mock.attempts, []);
+  assert.deepEqual(mock.alerts, []);
+  assert.equal(tries, 10);
+  const report = mock.output.join('\n');
+  for (const detail of [
+    'hong-fang-tea / contract-n7AoFe.cct',
+    pathType,
+    contract.description,
+    JSON.stringify(playerPath),
+    'Tries remaining: 10',
+  ]) {
+    assert.ok(report.includes(detail), report);
+  }
+  assert.match(report, /^Candidate: 16$/m);
+});
+
 // Fixed responses keep these scanner tests independent of the player's work in progress.
 function fixture(input) {
   const answers = { 7: 7, '-4,-2,-8': -2, '-5,3,4': 7, '-2,4,-1,2,-5': 5, 0: 0, 42: 42 };
   return answers[input.join(',')];
 }
 
-test('the registry accepts both subarray names and only the exact graph name', async () => {
+test('the registry accepts both subarray names and only the exact graph and triangle names', async () => {
   for (const name of [type, 'SubarrayWithMaximumSum']) {
     assert.equal(contracts.hasSolver(name), true);
     assert.equal(contracts.SOLVERS[name], contracts.subarrayWithMaximumSum);
   }
   assert.equal(contracts.hasSolver(graphType), true);
   assert.equal(contracts.SOLVERS[graphType], contracts.proper2ColoringOfAGraph);
-  for (const name of ['constructor', 'toString', 'Proper2ColoringOfAGraph', 'Proper 2-Coloring of a graph']) {
+  assert.equal(contracts.hasSolver(pathType), true);
+  assert.equal(contracts.SOLVERS[pathType], contracts.minimumPathSumInATriangle);
+  for (const name of [
+    'constructor',
+    'toString',
+    'Proper2ColoringOfAGraph',
+    'Proper 2-Coloring of a graph',
+    'MinimumPathSumInATriangle',
+    'Minimum Path Sum in a triangle',
+  ]) {
     assert.equal(contracts.hasSolver(name), false);
-    assert.equal(await contracts.solveContract(name, []), null);
+    assert.equal(await contracts.solveContract(name, playerPath), null);
+  }
+});
+
+test('triangle answers preserve all input rows across repeated calls', async () => {
+  for (const [data, expected] of [
+    [playerPath, 16],
+    [[[2], [3, 4], [6, 5, 7], [4, 1, 8, 3]], 11],
+    [[[1], [2, 3], [9, 8, 1]], 5],
+    [[[7]], 7],
+    [[[1], [2, 3]], 3],
+    [[[0]], 0],
+    [[[2], [3, 3]], 5],
+    [[[1], [5, -3]], -2],
+  ]) {
+    const original = structuredClone(data);
+    assert.equal(contracts.minimumPathSumInATriangle(data), expected);
+    assert.equal(await contracts.solveContract(pathType, data), expected);
+    assert.deepEqual(data, original);
   }
 });
 
@@ -178,6 +247,9 @@ test('a triangle or an odd cycle in a later component gives an empty answer', as
 
 test('mismatched inputs fail without previewing or submitting an answer', async () => {
   assert.equal(await contracts.solveContract(type, disconnected), null);
+  assert.equal(await contracts.solveContract(type, playerPath), null);
+  assert.equal(await contracts.solveContract(graphType, playerPath), null);
+  assert.equal(await contracts.solveContract(pathType, disconnected), null);
   const bad = { ...unknown, type: graphType, data: [1, 2] };
   const mock = game({ home: { 'bad.cct': bad, 'later.cct': known([42]) } });
   await contracts.main(mock.ns);
@@ -238,6 +310,48 @@ test('the player graph on n00dles submits [] alongside a zero subarray result in
   }
 });
 
+test('mixed scans check each type once and submit each answer in file order', async () => {
+  const entries = [
+    ['path.cct', pathContract(playerPath), 16],
+    ['graph.cct', graph(triangle), []],
+    ['sum.cct', known([42]), 42],
+    ['zero.cct', pathContract([[0]]), 0],
+    ['another.cct', known([0]), 0],
+    ['single.cct', graph([1, []]), [0]],
+  ];
+  for (const order of [entries, entries.toReversed()]) {
+    const mock = game({ home: Object.fromEntries(order) });
+    const calls = [0, 0, 0];
+    const solvers = [type, graphType, pathType].map((name, index) => (input) => {
+      calls[index]++;
+      return contracts.SOLVERS[name](input);
+    });
+    await contracts.scanContracts(mock.ns, ...solvers);
+    assert.deepEqual(calls, [6, 4, 4]); // Four subarray checks, two graph checks, two path checks and two files each.
+    assert.deepEqual(
+      mock.attempts,
+      order.map(([file, , answer]) => ['home', file, answer]),
+    );
+    assert.deepEqual(mock.alerts, []);
+    const report = mock.output.join('\n');
+    for (const reward of ['cash', 'graph reward', 'path reward']) assert.ok(report.includes(reward));
+    assert.match(mock.output.at(-1), /Solved 6/);
+  }
+});
+
+test('a failed triangle check stops after an earlier reward', async () => {
+  for (const solve of [() => 0, () => 7]) {
+    const mock = game({
+      home: { 'first.cct': known([42]), 'path.cct': pathContract(playerPath), 'later.cct': unknown },
+    });
+    await contracts.scanContracts(mock.ns, fixture, undefined, solve);
+    assert.deepEqual(mock.attempts, [['home', 'first.cct', 42]]);
+    assert.equal(mock.reads.length, 2);
+    assert.match(mock.output[0], /cash/);
+    assert.match(mock.alerts[0], /triangle solver check failed/i);
+  }
+});
+
 test('each type must pass its own checks even after another type succeeds', async () => {
   for (const graphFirst of [true, false]) {
     const sum = known([42]);
@@ -269,12 +383,51 @@ test('invalid contract inputs and try counts stop before submission', async () =
     known([]),
     known([1, '2']),
     ...[0, -1, 0.5, '1', NaN].map((tries) => ({ ...graph(triangle), numTriesRemaining: () => tries })),
+    ...[0, -1, 0.5, '1', NaN].map((tries) => ({ ...pathContract(playerPath), numTriesRemaining: () => tries })),
   ]) {
     const mock = game({ home: { 'bad.cct': bad, 'later.cct': known([42]) } });
     await contracts.main(mock.ns);
     assert.deepEqual(mock.attempts, []);
     assert.equal(mock.reads.length, 1);
     assert.equal(mock.alerts.length, 1);
+  }
+});
+
+test('malformed triangles fail routing and stop the scan before submission', async () => {
+  for (const data of [
+    null,
+    [],
+    [1],
+    [[]],
+    [[1, 2]],
+    [[1], [2]],
+    [[1], [2, '3']],
+    [[1.5]],
+    [[NaN]],
+    [[2 ** 53]],
+    [Array(1)],
+    Array(1),
+  ]) {
+    assert.equal(await contracts.solveContract(pathType, data), null);
+    const mock = game({ home: { 'bad.cct': pathContract(data), 'later.cct': known([0]) } });
+    await contracts.main(mock.ns);
+    assert.deepEqual(mock.attempts, []);
+    assert.equal(mock.reads.length, 1);
+    assert.match(mock.alerts[0], /invalid triangle input/i);
+  }
+});
+
+test('invalid answers and triangle solver exceptions stop after successful checks', async () => {
+  for (const bad of [null, '16', NaN, Infinity, 1.5, 2 ** 53, new Error('solver crashed')]) {
+    const mock = game({ home: { 'bad.cct': pathContract(playerPath), 'later.cct': known([0]) } });
+    await contracts.scanContracts(mock.ns, fixture, undefined, (input) => {
+      if (input !== playerPath) return contracts.minimumPathSumInATriangle(input);
+      if (bad instanceof Error) throw bad;
+      return bad;
+    });
+    assert.deepEqual(mock.attempts, []);
+    assert.equal(mock.reads.length, 1);
+    assert.match(mock.alerts[0], bad instanceof Error ? /solver crashed/ : /invalid triangle answer/i);
   }
 });
 
@@ -302,7 +455,7 @@ test('unknown arguments cannot accidentally spend a try', async () => {
   assert.match(mock.output[0], /usage.*--preview/i);
 });
 
-test('--preview stops at the first answer without spending a try for either type', async () => {
+test('--preview stops at the first graph or subarray answer without spending a try', async () => {
   for (const contract of [graph(disconnected), graph(triangle), known([0])]) {
     let tries = 4;
     const first = {
@@ -385,48 +538,60 @@ test('a bad check, solver exception, invalid result or exhausted contract stops 
   }
 });
 
-test('a rejected answer is never retried and the report shows remaining tries', async () => {
-  let tries = 2;
-  const rejected = {
-    ...known([42]),
-    numTriesRemaining: () => tries,
-    submit: () => {
-      tries--;
-      return '';
-    },
-  };
-  const mock = game({ home: { 'bad.cct': rejected, 'next.cct': known([0]) } });
-  await contracts.scanContracts(mock.ns, fixture);
-  assert.deepEqual(mock.attempts, [['home', 'bad.cct', 42]]);
-  assert.equal(mock.reads.length, 1);
-  assert.equal(mock.alerts.length, 1);
-  assert.match(mock.output[0], /rejected.*Tries remaining: 1/s);
-});
-
-test('an attempt that throws or consumes the last try stops the scan and retains the prompt', async () => {
-  for (const throws of [true, false]) {
-    let consumed = false;
-    const last = {
-      ...graph(triangle),
-      numTriesRemaining() {
-        if (consumed) throw new Error('gone');
-        return 1;
-      },
-      submit() {
-        consumed = true;
-        if (throws) throw new Error('cannot submit');
+for (const [contract, answer] of [
+  [known([42]), 42],
+  [pathContract(playerPath), 16],
+]) {
+  test(`a rejected ${contract.type} answer is never retried and the report shows remaining tries`, async () => {
+    let tries = 2;
+    const rejected = {
+      ...contract,
+      numTriesRemaining: () => tries,
+      submit: () => {
+        tries--;
         return '';
       },
     };
-    const mock = game({ home: { 'last.cct': last }, beta: { 'skip.cct': known([0]) } });
+    const mock = game({ home: { 'bad.cct': rejected, 'next.cct': known([0]) } });
     await contracts.scanContracts(mock.ns, fixture);
-    assert.deepEqual(mock.attempts, [['home', 'last.cct', []]]);
-    assert.deepEqual(mock.lists, ['home']);
+    assert.deepEqual(mock.attempts, [['home', 'bad.cct', answer]]);
+    assert.equal(mock.reads.length, 1);
     assert.equal(mock.alerts.length, 1);
-    assert.match(mock.output[0], throws ? /cannot submit/ : /Answer \[\] rejected.*unavailable after submission/s);
-    assert.ok(mock.output[0].includes(last.description));
-  }
-});
+    assert.match(mock.output[0], /rejected.*Tries remaining: 1/s);
+  });
+}
+
+for (const [contract, answer] of [
+  [graph(triangle), []],
+  [pathContract(playerPath), 16],
+]) {
+  test(`a ${contract.type} attempt that throws or consumes the last try stops the scan and retains the prompt`, async () => {
+    for (const throws of [true, false]) {
+      let consumed = false;
+      const last = {
+        ...contract,
+        numTriesRemaining() {
+          if (consumed) throw new Error('gone');
+          return 1;
+        },
+        submit() {
+          consumed = true;
+          if (throws) throw new Error('cannot submit');
+          return '';
+        },
+      };
+      const mock = game({ home: { 'last.cct': last }, beta: { 'skip.cct': known([0]) } });
+      await contracts.scanContracts(mock.ns, fixture);
+      assert.deepEqual(mock.attempts, [['home', 'last.cct', answer]]);
+      assert.equal(mock.reads.length, 1);
+      assert.deepEqual(mock.lists, ['home']);
+      assert.equal(mock.alerts.length, 1);
+      assert.match(mock.output[0], throws ? /cannot submit/ : /rejected.*unavailable after submission/s);
+      if (!throws) assert.ok(mock.output[0].includes(`Answer ${JSON.stringify(answer)} rejected`));
+      assert.ok(mock.output[0].includes(last.description));
+    }
+  });
+}
 
 test('all eligible contracts solved ends with a count and no alerts', async () => {
   const mock = game({ beta: { 'final.cct': known([42]) } });

@@ -1,5 +1,5 @@
 /**
- * run contract-solvers.js submits tested graph and subarray answers once each.
+ * run contract-solvers.js submits tested graph, subarray and triangle answers once per contract.
  * Scan from home until the first unsupported contract or failure. A rejection costs one try.
  * run contract-solvers.js --preview prints the first candidate and remaining tries without submitting.
  * Use `node --watch tools/check-subarray.mjs` to test edits without spending tries.
@@ -11,6 +11,7 @@ export async function main(ns) {
 
 const SUBARRAY = 'Subarray with Maximum Sum';
 const GRAPH = 'Proper 2-Coloring of a Graph';
+const TRIANGLE = 'Minimum Path Sum in a Triangle';
 
 /** @typedef {[number, [number, number][]]} GraphData */
 
@@ -19,6 +20,7 @@ export const SOLVERS = Object.freeze({
   [SUBARRAY]: subarrayWithMaximumSum,
   SubarrayWithMaximumSum: subarrayWithMaximumSum,
   [GRAPH]: proper2ColoringOfAGraph,
+  [TRIANGLE]: minimumPathSumInATriangle,
 });
 
 /**
@@ -30,7 +32,7 @@ export function hasSolver(type) {
 }
 
 /**
- * @param {number[] | GraphData} data
+ * @param {unknown} data
  * @returns {data is GraphData}
  */
 function isGraphData(data) {
@@ -47,13 +49,25 @@ function isGraphData(data) {
 }
 
 /**
- * @param {number[] | GraphData} data
+ * @param {unknown} data
  * @returns {data is number[]}
  */
 function isSubarrayData(data) {
   if (!Array.isArray(data) || data.length === 0) return false;
   for (const value of data) {
     if (!Number.isSafeInteger(value)) return false;
+  }
+  return true;
+}
+
+/**
+ * @param {unknown} data
+ * @returns {data is number[][]}
+ */
+function isTriangleData(data) {
+  if (!Array.isArray(data) || data.length === 0) return false;
+  for (const [index, row] of data.entries()) {
+    if (!isSubarrayData(row) || row.length !== index + 1) return false;
   }
   return true;
 }
@@ -72,13 +86,14 @@ function isColoring([vertices, edges], answer) {
 
 /**
  * @param {string} type
- * @param {number[] | GraphData} data
+ * @param {number[] | GraphData | number[][]} data
  * @param {Pick<NS, 'print'>} [ns]
  */
 export async function solveContract(type, data, ns) {
   if (!hasSolver(type)) return null;
   try {
     if (type === GRAPH) return isGraphData(data) ? await SOLVERS[type](data) : null;
+    if (type === TRIANGLE) return isTriangleData(data) ? await SOLVERS[type](data) : null;
     return isSubarrayData(data) ? await SOLVERS[type](data) : null;
   } catch (err) {
     ns?.print(`Error running solver for ${type}: ${err}`);
@@ -119,6 +134,13 @@ function checkGraph(solve) {
   }
 }
 
+/** @param {typeof minimumPathSumInATriangle} solve */
+function checkTriangle(solve) {
+  if (solve([[2], [3, 4], [6, 5, 1]]) !== 7 || solve([[0]]) !== 0) {
+    throw new Error('Triangle solver check failed. No attempt made.');
+  }
+}
+
 /** @param {typeof subarrayWithMaximumSum} solve */
 function verifySubarray(solve) {
   const checks = checkSubarray(solve);
@@ -136,8 +158,14 @@ function verifySubarray(solve) {
  * @param {NS} ns
  * @param {typeof subarrayWithMaximumSum} [solve] Substitute a fixture for local scanner tests.
  * @param {typeof proper2ColoringOfAGraph} [solveGraph] Substitute a graph solver for local scanner tests.
+ * @param {typeof minimumPathSumInATriangle} [solveTriangle] Substitute a triangle solver for local scanner tests.
  */
-export async function scanContracts(ns, solve = SOLVERS[SUBARRAY], solveGraph = SOLVERS[GRAPH]) {
+export async function scanContracts(
+  ns,
+  solve = SOLVERS[SUBARRAY],
+  solveGraph = SOLVERS[GRAPH],
+  solveTriangle = SOLVERS[TRIANGLE],
+) {
   const args = ns.args ?? [];
   const preview = args.length === 1 && args[0] === '--preview';
   if (args.length && !preview) {
@@ -159,13 +187,14 @@ export async function scanContracts(ns, solve = SOLVERS[SUBARRAY], solveGraph = 
         const tries = contract.numTriesRemaining();
         details = describeContract(contract, tries);
         // Registration alone never grants permission to spend a try.
-        if (contract.type !== GRAPH && contract.type !== SUBARRAY) {
+        if (contract.type !== GRAPH && contract.type !== SUBARRAY && contract.type !== TRIANGLE) {
           ns.tprint(`No tested solver for ${location}\n${details}`);
           return;
         }
         if (!Number.isInteger(tries) || tries <= 0) throw new Error('No tries remaining.');
         if (!checkedTypes.has(contract.type)) {
           if (contract.type === GRAPH) checkGraph(solveGraph);
+          else if (contract.type === TRIANGLE) checkTriangle(solveTriangle);
           else verifySubarray(solve);
           checkedTypes.add(contract.type);
         }
@@ -177,6 +206,11 @@ export async function scanContracts(ns, solve = SOLVERS[SUBARRAY], solveGraph = 
           if (!Array.isArray(answer) || (answer.length !== 0 && !isColoring(contract.data, answer))) {
             throw new Error('Invalid graph answer. No attempt made.');
           }
+          if (!preview) reward = contract.submit(answer);
+        } else if (contract.type === TRIANGLE) {
+          if (!isTriangleData(contract.data)) throw new Error('Invalid triangle input. No attempt made.');
+          answer = solveTriangle(contract.data);
+          if (!Number.isSafeInteger(answer)) throw new Error('Invalid triangle answer. No attempt made.');
           if (!preview) reward = contract.submit(answer);
         } else {
           if (!isSubarrayData(contract.data)) throw new Error('Invalid subarray input. No attempt made.');
@@ -334,10 +368,19 @@ export function hammingCodesIntegerToEncodedBinary(data) {
  * 	@return
  */
 
-/** MinimumPathSumInATriangle
- * 	@param
- * 	@return
+/**
+ * @param {number[][]} triangle
+ * @returns {number} Minimum path sum from the top to the bottom row.
  */
+export function minimumPathSumInATriangle(triangle) {
+  const copy = triangle.map((row) => [...row]);
+  for (let row = copy.length - 2; row >= 0; row--) {
+    for (let i = 0; i < copy[row].length; i++) {
+      copy[row][i] = Math.min(copy[row + 1][i], copy[row + 1][i + 1]) + copy[row][i];
+    }
+  }
+  return copy[0][0];
+}
 
 /**
  * @param {GraphData} data
