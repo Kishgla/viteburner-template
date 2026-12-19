@@ -1,7 +1,8 @@
-import { defineConfig } from 'viteburner';
+// Avoid Viteburner 0.5.3's broken ESM import of micromatch.isMatch.
+import type { ViteBurnerUserConfig } from 'viteburner';
 import { resolve } from 'path';
 
-export default defineConfig({
+export default {
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
@@ -21,4 +22,4 @@ export default defineConfig({
     },
     sourcemap: 'inline',
   },
-});
+} satisfies ViteBurnerUserConfig;
