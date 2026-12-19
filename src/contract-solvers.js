@@ -1,11 +1,65 @@
 /**
- * Run `run contract-solvers.js` from home to find coding contracts.
- * Stop at the first contract that needs the player's attention.
+ * Usage: run contract-solvers.js
+ * Scan once from home. Print the first contract without a tested solver and exit.
+ * Automatically submit tested answers. A rejection costs one attempt and stops the scan.
+ * Use `node --watch tools/check-subarray.mjs` to test edits without spending tries.
  * @param {NS} ns
  */
 export async function main(ns) {
+  await scanContracts(ns);
+}
+
+const SUBARRAY = 'Subarray with Maximum Sum';
+
+/** The compact name is retained for callers of the original registry. */
+export const SOLVERS = Object.freeze({
+  [SUBARRAY]: subarrayWithMaximumSum,
+  SubarrayWithMaximumSum: subarrayWithMaximumSum,
+});
+
+/**
+ * @param {string} type
+ * @returns {type is keyof typeof SOLVERS}
+ */
+export function hasSolver(type) {
+  return Object.hasOwn(SOLVERS, type);
+}
+
+/**
+ * @param {string} type
+ * @param {number[]} data
+ * @param {Pick<NS, 'print'>} [ns]
+ */
+export async function solveContract(type, data, ns) {
+  if (!hasSolver(type)) return null;
+  try {
+    return await SOLVERS[type](data);
+  } catch (err) {
+    ns?.print(`Error running solver for ${type}: ${err}`);
+    return null;
+  }
+}
+
+/** Run the same examples locally and before the first automatic attempt in a scan. */
+export function checkSubarray(solve = SOLVERS[SUBARRAY]) {
+  return [
+    { input: [7], expected: 7 },
+    { input: [-4, -2, -8], expected: -2 },
+    { input: [-5, 3, 4], expected: 7 },
+    { input: [-2, 4, -1, 2, -5], expected: 5 },
+  ].map(({ input, expected }) => ({ input, expected, actual: solve([...input]) }));
+}
+
+/**
+ * The Set iterator visits newly added hosts in insertion order and ignores duplicates.
+ * @param {NS} ns
+ * @param {typeof subarrayWithMaximumSum} [solve] Substitute a fixture for local scanner tests.
+ */
+export async function scanContracts(ns, solve = SOLVERS[SUBARRAY]) {
   const hosts = new Set(['home']);
   let location = 'home';
+  let details = '';
+  let solved = 0;
   try {
     for (const host of hosts) {
       location = host;
@@ -13,46 +67,59 @@ export async function main(ns) {
         if (!file.endsWith('.cct')) continue;
         location = `${host} / ${file}`;
         const contract = ns.codingcontract.getContract(file, host);
-        ns.tprint(`No tested solver for ${location}\n${describeContract(contract)}`);
-        return;
+        const tries = contract.numTriesRemaining();
+        details = describeContract(contract, tries);
+        // Registration alone never grants permission to spend a try.
+        if (contract.type !== SUBARRAY) {
+          ns.tprint(`No tested solver for ${location}\n${details}`);
+          return;
+        }
+        if (!Number.isInteger(tries) || tries <= 0) throw new Error('No tries remaining.');
+        if (solved === 0) {
+          const checks = checkSubarray(solve);
+          if (!checks.length) throw new Error('No solver checks available. No attempt made.');
+          const failed = checks.find(({ expected, actual }) => actual !== expected);
+          if (failed) {
+            throw new Error(
+              `Solver check failed on [${failed.input}]. Expected ${failed.expected}, got ${failed.actual}. No attempt made.`,
+            );
+          }
+        }
+        const answer = await solve([...contract.data]);
+        if (!Number.isSafeInteger(answer)) throw new Error('Invalid solver answer. No attempt made.');
+        const reward = contract.submit(answer);
+        if (!reward) {
+          try {
+            details = describeContract(contract, contract.numTriesRemaining());
+          } catch {
+            // The contract can disappear after the last attempt.
+            details = describeContract(contract, 'unavailable after submission');
+          }
+          throw new Error(`Answer ${answer} rejected. Stopping without retry.`);
+        }
+        ns.tprint(`Solved ${location} (${contract.type}). Reward: ${reward}`);
+        solved++;
+        details = '';
+        location = host;
       }
       for (const neighbor of ns.scan(host)) hosts.add(neighbor);
     }
-    ns.tprint('Scan complete. No coding contracts found.');
+    ns.tprint(solved ? `Scan complete. Solved ${solved}.` : 'Scan complete. No coding contracts found.');
   } catch (error) {
     const message = `Stopped at ${location}: ${error}`;
-    ns.tprint(message);
+    ns.tprint(details ? `${message}\n${details}` : message);
     ns.alert(message);
   }
 }
 
-/** @param {import('@ns').CodingContractObject} contract */
-function describeContract(contract) {
+/**
+ * @param {import('@ns').CodingContractObject} contract
+ * @param {number | string} tries
+ */
+function describeContract(contract, tries) {
   const { type, description, data } = contract;
   const input = typeof data === 'bigint' ? String(data) : JSON.stringify(data);
-  return `Type: ${type}\nTries remaining: ${contract.numTriesRemaining()}\n${description}\nInput: ${input}`;
-}
-
-/** Map of contract types to solver functions */
-export const SOLVERS = Object.freeze({
-  "SubarrayWithMaximumSum": subarrayWithMaximumSum
-});
-
-/** Utility to check if we have a solver for the given type */
-export function hasSolver(type) {
-  return type in SOLVERS;
-}
-
-/** Utility to run the solver for the given type and data */
-export async function solveContract(type, data, ns) {
-  const solver = SOLVERS[type];
-  if (typeof solver !== "function") { return null; }
-  try {
-    return await solver(data);
-  } catch (err) {
-    ns?.print(`Error running solver for ${type}: ${err}`);
-    return null;
-  }
+  return `Type: ${type}\nTries remaining: ${tries}\n${description}\nInput: ${input}`;
 }
 
 /** AlgorithmicStockTraderI

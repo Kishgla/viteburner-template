@@ -59,7 +59,14 @@ test('main reports the first remote contract in full without spending a try', as
   assert.deepEqual(mock.alerts, []);
   const report = mock.output.join('\n');
   assert.match(report, /no tested solver/i);
-  for (const detail of ['alpha', 'first.cct', unknown.type, unknown.description, String(unknown.data), 'Tries remaining: 3']) {
+  for (const detail of [
+    'alpha',
+    'first.cct',
+    unknown.type,
+    unknown.description,
+    String(unknown.data),
+    'Tries remaining: 3',
+  ]) {
     assert.ok(report.includes(detail), report);
   }
 });
@@ -80,4 +87,125 @@ test('a failed read reports its location and stops immediately', async () => {
   assert.deepEqual(mock.attempts, []);
   assert.match(mock.output.join('\n'), /home.*bad\.cct.*gone/s);
   assert.equal(mock.alerts.length, 1);
+});
+
+const type = 'Subarray with Maximum Sum';
+
+function known(data, reward = 'cash') {
+  return { ...unknown, type, data, submit: () => reward };
+}
+
+// Fixed responses keep these scanner tests independent of the player's work in progress.
+function fixture(input) {
+  const answers = { 7: 7, '-4,-2,-8': -2, '-5,3,4': 7, '-2,4,-1,2,-5': 5, 0: 0, 42: 42 };
+  return answers[input.join(',')];
+}
+
+test('both public type names select the player solver, inherited names are ignored', async () => {
+  for (const name of [type, 'SubarrayWithMaximumSum']) {
+    assert.equal(contracts.hasSolver(name), true);
+    assert.equal(contracts.SOLVERS[name], contracts.subarrayWithMaximumSum);
+  }
+  for (const name of ['constructor', 'toString', 'Proper 2-Coloring of a Graph']) {
+    assert.equal(contracts.hasSolver(name), false);
+    assert.equal(await contracts.solveContract(name, []), null);
+  }
+});
+
+test('two tested answers earn rewards before stopping at an unknown type, even on one host', async () => {
+  const mock = game({
+    home: { 'one.cct': known([0], 'reward one') },
+    alpha: { 'two.cct': known([42], 'reward two'), 'help.cct': unknown, 'skip.cct': known([42]) },
+  });
+  await contracts.scanContracts(mock.ns, fixture);
+  assert.deepEqual(mock.attempts, [
+    ['home', 'one.cct', 0],
+    ['alpha', 'two.cct', 42],
+  ]);
+  assert.match(mock.output.join('\n'), /reward one.*reward two.*help\.cct.*Square Root/s);
+  assert.equal(mock.reads.length, 3);
+  assert.deepEqual(mock.alerts, []);
+});
+
+test('the legacy registry alias is not accepted as a game type for automatic submission', async () => {
+  const mock = game({ home: { 'alias.cct': { ...known([42]), type: 'SubarrayWithMaximumSum' } } });
+  await contracts.scanContracts(mock.ns, fixture);
+  assert.deepEqual(mock.attempts, []);
+  assert.match(mock.output[0], /no tested solver/i);
+});
+
+test('a bad check, solver exception, invalid result or exhausted contract stops before submission', async () => {
+  for (const [solver, tries, expected] of [
+    [() => 0, 3, /check failed/i],
+    [
+      () => {
+        throw new Error('solver crashed');
+      },
+      3,
+      /solver crashed/,
+    ],
+    [(input) => (input[0] === 42 ? Infinity : fixture(input)), 3, /invalid/i],
+    [(input) => (input[0] === 42 ? null : fixture(input)), 3, /invalid/i],
+    [fixture, 0, /no tries/i],
+  ]) {
+    const bad = { ...known([42]), numTriesRemaining: () => tries };
+    const mock = game({ home: { 'bad.cct': bad, 'later.cct': known([0]) } });
+    await contracts.scanContracts(mock.ns, solver);
+    assert.deepEqual(mock.attempts, []);
+    assert.equal(mock.reads.length, 1);
+    assert.equal(mock.alerts.length, 1);
+    assert.match(mock.output[0], expected);
+    assert.match(mock.output[0], /Input: \[42\]/);
+  }
+});
+
+test('a rejected answer is never retried and the report shows remaining tries', async () => {
+  let tries = 2;
+  const rejected = {
+    ...known([42]),
+    numTriesRemaining: () => tries,
+    submit: () => {
+      tries--;
+      return '';
+    },
+  };
+  const mock = game({ home: { 'bad.cct': rejected, 'next.cct': known([0]) } });
+  await contracts.scanContracts(mock.ns, fixture);
+  assert.deepEqual(mock.attempts, [['home', 'bad.cct', 42]]);
+  assert.equal(mock.reads.length, 1);
+  assert.equal(mock.alerts.length, 1);
+  assert.match(mock.output[0], /rejected.*Tries remaining: 1/s);
+});
+
+test('an attempt that throws or consumes the last try stops the scan and retains the prompt', async () => {
+  for (const throws of [true, false]) {
+    let consumed = false;
+    const last = {
+      ...known([42]),
+      numTriesRemaining() {
+        if (consumed) throw new Error('gone');
+        return 1;
+      },
+      submit() {
+        consumed = true;
+        if (throws) throw new Error('cannot submit');
+        return '';
+      },
+    };
+    const mock = game({ home: { 'last.cct': last }, beta: { 'skip.cct': known([0]) } });
+    await contracts.scanContracts(mock.ns, fixture);
+    assert.deepEqual(mock.attempts, [['home', 'last.cct', 42]]);
+    assert.deepEqual(mock.lists, ['home']);
+    assert.equal(mock.alerts.length, 1);
+    assert.match(mock.output[0], throws ? /cannot submit/ : /unavailable after submission/);
+    assert.ok(mock.output[0].includes(last.description));
+  }
+});
+
+test('all eligible contracts solved ends with a count and no alerts', async () => {
+  const mock = game({ beta: { 'final.cct': known([42]) } });
+  await contracts.scanContracts(mock.ns, fixture);
+  assert.deepEqual(mock.attempts, [['beta', 'final.cct', 42]]);
+  assert.match(mock.output.at(-1), /Scan complete. Solved 1/);
+  assert.deepEqual(mock.alerts, []);
 });
