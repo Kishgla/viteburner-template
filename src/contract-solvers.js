@@ -326,13 +326,14 @@ export function subarrayWithMaximumSum(array) {
   for (let start = 0; start < array.length; start++) {
     for (let end = start; end < array.length; end++) {
       let subSum = 0;
-      for (let current = start; current < end; current++) {
+      for (let current = start; current <= end; current++) {
         subSum += array[current];
       }
-      if (subSum > largestSum) largestSum = subSum;
+      if (subSum > largestSum) {
+        largestSum = subSum;
+      }
     }
   }
-  //ns.tprint(`Largest sum = ${largestSum}`);
   return largestSum;
 }
 

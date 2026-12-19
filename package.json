@@ -1,6 +1,7 @@
 {
   "name": "viteburner-template",
   "version": "0.0.0",
+  "type": "module",
   "scripts": {
     "dev": "viteburner",
     "lint": "eslint src vite.config.ts eslint.config.mjs tools",
