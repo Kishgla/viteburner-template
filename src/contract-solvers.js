@@ -1,8 +1,7 @@
 /**
- * Usage: run contract-solvers.js
- * Scan once from home. Print the first contract without a tested solver and exit.
- * Preview graph answers for manual submission and stop without spending a graph attempt.
- * Automatically submit tested subarray answers. A rejection costs one attempt and stops the scan.
+ * run contract-solvers.js submits tested graph and subarray answers once each.
+ * Scan from home until the first unsupported contract or failure. A rejection costs one try.
+ * run contract-solvers.js --preview prints the first candidate and remaining tries without submitting.
  * Use `node --watch tools/check-subarray.mjs` to test edits without spending tries.
  * @param {NS} ns
  */
@@ -35,7 +34,40 @@ export function hasSolver(type) {
  * @returns {data is GraphData}
  */
 function isGraphData(data) {
-  return data.length === 2 && Array.isArray(data[1]);
+  if (!Array.isArray(data) || data.length !== 2) return false;
+  const [vertices, edges] = data;
+  if (!Number.isSafeInteger(vertices) || vertices <= 0 || !Array.isArray(edges)) return false;
+  for (const edge of edges) {
+    if (!Array.isArray(edge) || edge.length !== 2) return false;
+    for (const vertex of edge) {
+      if (!Number.isInteger(vertex) || vertex < 0 || vertex >= vertices) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * @param {number[] | GraphData} data
+ * @returns {data is number[]}
+ */
+function isSubarrayData(data) {
+  if (!Array.isArray(data) || data.length === 0) return false;
+  for (const value of data) {
+    if (!Number.isSafeInteger(value)) return false;
+  }
+  return true;
+}
+
+/**
+ * @param {GraphData} data
+ * @param {(0 | 1)[]} answer
+ */
+function isColoring([vertices, edges], answer) {
+  if (!Array.isArray(answer) || answer.length !== vertices) return false;
+  for (const color of answer) {
+    if (color !== 0 && color !== 1) return false;
+  }
+  return edges.every(([u, v]) => answer[u] !== answer[v]);
 }
 
 /**
@@ -47,7 +79,7 @@ export async function solveContract(type, data, ns) {
   if (!hasSolver(type)) return null;
   try {
     if (type === GRAPH) return isGraphData(data) ? await SOLVERS[type](data) : null;
-    return isGraphData(data) ? null : await SOLVERS[type](data);
+    return isSubarrayData(data) ? await SOLVERS[type](data) : null;
   } catch (err) {
     ns?.print(`Error running solver for ${type}: ${err}`);
     return null;
@@ -64,13 +96,56 @@ export function checkSubarray(solve = SOLVERS[SUBARRAY]) {
   ].map(({ input, expected }) => ({ input, expected, actual: solve([...input]) }));
 }
 
+/** @param {typeof proper2ColoringOfAGraph} solve */
+function checkGraph(solve) {
+  /** @type {GraphData} */
+  const disconnected = [
+    4,
+    [
+      [0, 1],
+      [2, 3],
+    ],
+  ];
+  const triangleAnswer = solve([
+    3,
+    [
+      [0, 1],
+      [1, 2],
+      [2, 0],
+    ],
+  ]);
+  if (!isColoring(disconnected, solve(disconnected)) || !Array.isArray(triangleAnswer) || triangleAnswer.length !== 0) {
+    throw new Error('Graph solver check failed. No attempt made.');
+  }
+}
+
+/** @param {typeof subarrayWithMaximumSum} solve */
+function verifySubarray(solve) {
+  const checks = checkSubarray(solve);
+  if (!checks.length) throw new Error('No solver checks available. No attempt made.');
+  const failed = checks.find(({ expected, actual }) => actual !== expected);
+  if (failed) {
+    throw new Error(
+      `Solver check failed on [${failed.input}]. Expected ${failed.expected}, got ${failed.actual}. No attempt made.`,
+    );
+  }
+}
+
 /**
  * The Set iterator visits newly added hosts in insertion order and ignores duplicates.
  * @param {NS} ns
  * @param {typeof subarrayWithMaximumSum} [solve] Substitute a fixture for local scanner tests.
+ * @param {typeof proper2ColoringOfAGraph} [solveGraph] Substitute a graph solver for local scanner tests.
  */
-export async function scanContracts(ns, solve = SOLVERS[SUBARRAY]) {
+export async function scanContracts(ns, solve = SOLVERS[SUBARRAY], solveGraph = SOLVERS[GRAPH]) {
+  const args = ns.args ?? [];
+  const preview = args.length === 1 && args[0] === '--preview';
+  if (args.length && !preview) {
+    ns.tprint('Usage: run contract-solvers.js [--preview]');
+    return;
+  }
   const hosts = new Set(['home']);
+  const checkedTypes = new Set();
   let location = 'home';
   let details = '';
   let solved = 0;
@@ -84,30 +159,35 @@ export async function scanContracts(ns, solve = SOLVERS[SUBARRAY]) {
         const tries = contract.numTriesRemaining();
         details = describeContract(contract, tries);
         // Registration alone never grants permission to spend a try.
-        if (contract.type === GRAPH) {
-          const answer = await solveContract(contract.type, contract.data, ns);
-          if (answer === null) throw new Error('Graph solver failed. No attempt made.');
-          ns.tprint(`Preview for manual submission at ${location}\n${details}\nCandidate: ${JSON.stringify(answer)}`);
-          return;
-        }
-        if (contract.type !== SUBARRAY) {
+        if (contract.type !== GRAPH && contract.type !== SUBARRAY) {
           ns.tprint(`No tested solver for ${location}\n${details}`);
           return;
         }
         if (!Number.isInteger(tries) || tries <= 0) throw new Error('No tries remaining.');
-        if (solved === 0) {
-          const checks = checkSubarray(solve);
-          if (!checks.length) throw new Error('No solver checks available. No attempt made.');
-          const failed = checks.find(({ expected, actual }) => actual !== expected);
-          if (failed) {
-            throw new Error(
-              `Solver check failed on [${failed.input}]. Expected ${failed.expected}, got ${failed.actual}. No attempt made.`,
-            );
-          }
+        if (!checkedTypes.has(contract.type)) {
+          if (contract.type === GRAPH) checkGraph(solveGraph);
+          else verifySubarray(solve);
+          checkedTypes.add(contract.type);
         }
-        const answer = await solve([...contract.data]);
-        if (!Number.isSafeInteger(answer)) throw new Error('Invalid solver answer. No attempt made.');
-        const reward = contract.submit(answer);
+        let answer;
+        let reward;
+        if (contract.type === GRAPH) {
+          if (!isGraphData(contract.data)) throw new Error('Graph solver failed. Invalid input. No attempt made.');
+          answer = solveGraph(contract.data);
+          if (!Array.isArray(answer) || (answer.length !== 0 && !isColoring(contract.data, answer))) {
+            throw new Error('Invalid graph answer. No attempt made.');
+          }
+          if (!preview) reward = contract.submit(answer);
+        } else {
+          if (!isSubarrayData(contract.data)) throw new Error('Invalid subarray input. No attempt made.');
+          answer = await solve([...contract.data]);
+          if (!Number.isSafeInteger(answer)) throw new Error('Invalid solver answer. No attempt made.');
+          if (!preview) reward = contract.submit(answer);
+        }
+        if (preview) {
+          ns.tprint(`Preview for manual submission at ${location}\n${details}\nCandidate: ${JSON.stringify(answer)}`);
+          return;
+        }
         if (!reward) {
           try {
             details = describeContract(contract, contract.numTriesRemaining());
@@ -115,7 +195,7 @@ export async function scanContracts(ns, solve = SOLVERS[SUBARRAY]) {
             // The contract can disappear after the last attempt.
             details = describeContract(contract, 'unavailable after submission');
           }
-          throw new Error(`Answer ${answer} rejected. Stopping without retry.`);
+          throw new Error(`Answer ${JSON.stringify(answer)} rejected. Stopping without retry.`);
         }
         ns.tprint(`Solved ${location} (${contract.type}). Reward: ${reward}`);
         solved++;

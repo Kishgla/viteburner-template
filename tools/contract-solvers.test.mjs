@@ -18,6 +18,7 @@ function game(files = {}) {
   const output = [];
   const alerts = [];
   const ns = {
+    args: [],
     scan(host) {
       scans.push(host);
       return network[host];
@@ -94,6 +95,10 @@ const graphType = 'Proper 2-Coloring of a Graph';
 
 function known(data, reward = 'cash') {
   return { ...unknown, type, data, submit: () => reward };
+}
+
+function graph(data) {
+  return { ...known(data, 'graph reward'), type: graphType, description: 'Color the vertices.' };
 }
 
 // Fixed responses keep these scanner tests independent of the player's work in progress.
@@ -183,17 +188,130 @@ test('mismatched inputs fail without previewing or submitting an answer', async 
   assert.doesNotMatch(mock.output[0], /Candidate:/);
 });
 
-test('main previews a graph coloring or [] and stops before spending any tries', async () => {
-  for (const data of [disconnected, triangle]) {
+test('main submits graph arrays and counts each reward', async () => {
+  const mock = game({ home: { 'color.cct': graph(disconnected), 'triangle.cct': graph(triangle) } });
+  await contracts.main(mock.ns);
+  assert.equal(mock.attempts.length, 2);
+  assertColoring(disconnected, mock.attempts[0][2]);
+  assert.deepEqual(mock.attempts[1], ['home', 'triangle.cct', []]);
+  assert.match(mock.output.join('\n'), /color.cct.*graph reward.*triangle.cct.*graph reward.*Solved 2/s);
+  assert.deepEqual(mock.alerts, []);
+});
+
+test('the player graph on n00dles submits [] alongside a zero subarray result in either order', async () => {
+  const playerGraph = graph([
+    10,
+    [
+      [2, 3],
+      [2, 5],
+      [1, 4],
+      [1, 2],
+      [3, 9],
+      [7, 8],
+      [0, 3],
+      [6, 8],
+      [3, 8],
+      [0, 6],
+      [3, 4],
+      [8, 9],
+      [2, 6],
+      [4, 5],
+      [5, 9],
+      [7, 9],
+      [4, 7],
+    ],
+  ]);
+  for (const graphFirst of [true, false]) {
+    const file = 'contract-oKhEde.cct';
+    const files = graphFirst
+      ? { [file]: playerGraph, 'sum.cct': known([0]) }
+      : { 'sum.cct': known([0]), [file]: playerGraph };
+    const mock = game({ n00dles: files });
+    mock.ns.scan = (host) => (host === 'home' ? ['n00dles'] : []);
+    await contracts.main(mock.ns);
+    const expected = [
+      ['n00dles', file, []],
+      ['n00dles', 'sum.cct', 0],
+    ];
+    assert.deepEqual(mock.attempts, graphFirst ? expected : expected.reverse());
+    assert.deepEqual(mock.alerts, []);
+  }
+});
+
+test('each type must pass its own checks even after another type succeeds', async () => {
+  for (const graphFirst of [true, false]) {
+    const sum = known([42]);
+    const color = graph(triangle);
+    const mock = game({
+      home: { 'first.cct': graphFirst ? color : sum, 'second.cct': graphFirst ? sum : color, 'later.cct': sum },
+    });
+    await contracts.scanContracts(mock.ns, graphFirst ? () => 0 : fixture, graphFirst ? undefined : () => []);
+    assert.deepEqual(mock.attempts, [['home', 'first.cct', graphFirst ? [] : 42]]);
+    assert.equal(mock.reads.length, 2);
+    assert.equal(mock.alerts.length, 1);
+    assert.match(mock.alerts[0], /check failed/i);
+  }
+});
+
+test('a solver that colors every graph fails the impossible graph check', async () => {
+  const mock = game({ home: { 'bad.cct': graph(disconnected) } });
+  await contracts.scanContracts(mock.ns, fixture, (data) => {
+    const answer = contracts.proper2ColoringOfAGraph(data);
+    return answer.length ? answer : [0, 1, 0];
+  });
+  assert.deepEqual(mock.attempts, []);
+  assert.match(mock.alerts[0], /check failed/i);
+});
+
+test('invalid contract inputs and try counts stop before submission', async () => {
+  for (const bad of [
+    ...[null, [0, []], [1.5, []], [1, [], 2], [2, [[0]]], [2, [[0, 2]]], [2, [[-1, 0]]], [2, [[0, 0.5]]]].map(graph),
+    known([]),
+    known([1, '2']),
+    ...[0, -1, 0.5, '1', NaN].map((tries) => ({ ...graph(triangle), numTriesRemaining: () => tries })),
+  ]) {
+    const mock = game({ home: { 'bad.cct': bad, 'later.cct': known([42]) } });
+    await contracts.main(mock.ns);
+    assert.deepEqual(mock.attempts, []);
+    assert.equal(mock.reads.length, 1);
+    assert.equal(mock.alerts.length, 1);
+  }
+});
+
+test('malformed colorings stop before submission even when solver checks pass', async () => {
+  const input = [4, [[0, 1]]];
+  const sparse = [0, 1, 0];
+  sparse.length = 4;
+  for (const bad of [null, '[]', [0, 1], [0, 1, 2, 0], [1, 1, 0, 0], sparse]) {
+    const mock = game({ home: { 'bad.cct': graph(input), 'later.cct': known([0]) } });
+    await contracts.scanContracts(mock.ns, fixture, (data) =>
+      data === input ? bad : contracts.proper2ColoringOfAGraph(data),
+    );
+    assert.deepEqual(mock.attempts, []);
+    assert.equal(mock.reads.length, 1);
+    assert.equal(mock.alerts.length, 1);
+    assert.match(mock.alerts[0], /invalid/i);
+  }
+});
+
+test('unknown arguments cannot accidentally spend a try', async () => {
+  const mock = game({ home: { 'sum.cct': known([42]) } });
+  mock.ns.args = ['--preveiw'];
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.attempts, []);
+  assert.match(mock.output[0], /usage.*--preview/i);
+});
+
+test('--preview stops at the first answer without spending a try for either type', async () => {
+  for (const contract of [graph(disconnected), graph(triangle), known([0])]) {
     let tries = 4;
-    const graph = {
-      type: graphType,
-      data,
-      description: 'Color the vertices.',
+    const first = {
+      ...contract,
       numTriesRemaining: () => tries,
       submit: () => --tries,
     };
-    const mock = game({ alpha: { 'color.cct': graph, 'later.cct': known([42]) } });
+    const mock = game({ alpha: { 'color.cct': first, 'later.cct': known([42]) } });
+    mock.ns.args = ['--preview'];
     await contracts.main(mock.ns);
     assert.deepEqual(mock.reads, [['alpha', 'color.cct']]);
     assert.deepEqual(mock.attempts, []);
@@ -204,9 +322,9 @@ test('main previews a graph coloring or [] and stops before spending any tries',
     for (const detail of [
       'alpha',
       'color.cct',
-      graphType,
-      graph.description,
-      JSON.stringify(data),
+      first.type,
+      first.description,
+      JSON.stringify(first.data),
       'Tries remaining: 4',
     ]) {
       assert.ok(report.includes(detail), report);
@@ -214,8 +332,9 @@ test('main previews a graph coloring or [] and stops before spending any tries',
     const candidate = report.match(/^Candidate: (.+)$/m);
     assert.ok(candidate, report);
     const answer = JSON.parse(candidate[1]);
-    if (data === triangle) assert.deepEqual(answer, []);
-    else assertColoring(data, answer);
+    if (first.type === type) assert.equal(answer, 0);
+    else if (first.data === triangle) assert.deepEqual(answer, []);
+    else assertColoring(first.data, answer);
   }
 });
 
@@ -288,7 +407,7 @@ test('an attempt that throws or consumes the last try stops the scan and retains
   for (const throws of [true, false]) {
     let consumed = false;
     const last = {
-      ...known([42]),
+      ...graph(triangle),
       numTriesRemaining() {
         if (consumed) throw new Error('gone');
         return 1;
@@ -301,10 +420,10 @@ test('an attempt that throws or consumes the last try stops the scan and retains
     };
     const mock = game({ home: { 'last.cct': last }, beta: { 'skip.cct': known([0]) } });
     await contracts.scanContracts(mock.ns, fixture);
-    assert.deepEqual(mock.attempts, [['home', 'last.cct', 42]]);
+    assert.deepEqual(mock.attempts, [['home', 'last.cct', []]]);
     assert.deepEqual(mock.lists, ['home']);
     assert.equal(mock.alerts.length, 1);
-    assert.match(mock.output[0], throws ? /cannot submit/ : /unavailable after submission/);
+    assert.match(mock.output[0], throws ? /cannot submit/ : /Answer \[\] rejected.*unavailable after submission/s);
     assert.ok(mock.output[0].includes(last.description));
   }
 });
