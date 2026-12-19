@@ -44,7 +44,7 @@ Existing capabilities inferred from the repository at `7a0f775`.
 
 Earlier sessions used a tutor-only rule. I now want coding agents to handle routine work and help implement ideas I understand. Contracts are a chance to practice algorithms and cryptography. The darknet gives me a way to study programs that run on multiple hosts at once.
 
-The December 16 codebase map predates changes to the launcher, scheduler, darknet and validation tooling. Check current source and `package.json` when planning. I authorized the scanner to submit tested answers for `Subarray with Maximum Sum` and `Proper 2-Coloring of a Graph`. Use `run contract-solvers.js --preview` for a read-only preview.
+The December 16 codebase map predates changes to the launcher, scheduler, darknet and validation tooling. Check current source and `package.json` when planning. I authorized the scanner to submit tested answers for `Subarray with Maximum Sum`, `Proper 2-Coloring of a Graph` and `Minimum Path Sum in a Triangle`. Use `run contract-solvers.js --preview` for a read-only preview.
 
 ## Constraints
 
@@ -59,8 +59,8 @@ The December 16 codebase map predates changes to the launcher, scheduler, darkne
 | Use guided reasoning followed by shared implementation for contracts and darknet coordination | Practice the underlying concepts while benefiting from coding agents | — Pending |
 | Offer tutoring elsewhere and handle routine work directly | Keep the player in control of where to invest learning time | — Pending |
 | Select the contract in Phase 1 | Work with the contracts actually available in the current game | — Pending |
-| Require local tests and player confirmation of acceptance | Check both understanding and integration with the game | Live check pending |
-| Allow one automatic attempt per tested contract in the standalone scanner | Find the next learning opportunity and stop on the first failure | Local simulation passed, live check pending |
+| Require local tests and player confirmation of acceptance | Check both understanding and integration with the game | The player confirmed graph acceptance on `n00dles` |
+| Allow one automatic attempt per tested contract in the standalone scanner | Find the next learning opportunity and stop on the first failure | Bitburner accepted the graph answer. Triangle submission passed in simulation. |
 
 ## Evolution
 
@@ -69,4 +69,4 @@ After each phase, move verified requirements to Validated with a phase reference
 After each milestone, review every section, check that learning still drives priorities, revisit exclusions and update the project context with the current game and codebase.
 
 ---
-*Last updated: 2026-12-19 after authorizing graph submissions*
+*Last updated: 2026-12-19 after authorizing triangle submissions*

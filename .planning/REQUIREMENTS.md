@@ -20,7 +20,7 @@
 ### In-game use
 
 - [ ] **LIVE-01**: I can select a contract and print its candidate answer in the Bitburner terminal with the number of attempts remaining unchanged.
-- [ ] **LIVE-02**: I can submit the answer myself or let the scanner submit the tested graph solver's answer and confirm that Bitburner accepts it.
+- [x] **LIVE-02**: I can submit the answer myself or let the scanner submit the tested graph solver's answer and confirm that Bitburner accepts it.
 
 ## Acceptance Criteria
 
@@ -34,7 +34,7 @@ No follow-up contracts or features have been selected.
 
 | Feature | Reason |
 |---------|--------|
-| Automatic retries | The scanner may submit tested graph and subarray answers once per contract per scan. A failure stops the scan. |
+| Automatic retries | The scanner may submit tested graph, subarray and triangle answers once per contract per scan. A failure stops the scan. |
 | Automated contract discovery in the milestone | A separate quick task provides discovery. The player chooses the problem and brings it to the session. |
 | More solver types | The first milestone follows a single problem from reasoning through acceptance. |
 | Darknet changes and unrelated automation | These have their own learning goals and are outside this milestone. |
@@ -50,10 +50,10 @@ No follow-up contracts or features have been selected.
 | TEST-01 | Phase 1 | Pending |
 | TEST-02 | Phase 1 | Pending |
 | LIVE-01 | Phase 2 | Pending |
-| LIVE-02 | Phase 2 | Pending |
+| LIVE-02 | Phase 2 | Player confirmed acceptance on `n00dles` for `contract-oKhEde.cct` |
 
-**Coverage:** All 8 v1 requirements map to exactly one phase. All are pending.
+**Coverage:** All 8 v1 requirements map to exactly one phase. The player confirmed LIVE-02.
 
 ---
 *Requirements defined: 2026-12-18*
-*Last updated: 2026-12-19 to allow the scanner to submit tested graph answers*
+*Last updated: 2026-12-19 to record graph acceptance and permission to submit triangle answers*
