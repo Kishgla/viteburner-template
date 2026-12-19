@@ -34,8 +34,8 @@ No follow-up contracts or features have been selected.
 
 | Feature | Reason |
 |---------|--------|
-| Automatic submission or retries | The player controls every attempt. |
-| Automated contract discovery | The player will bring a specific contract to the session. |
+| Automatic submission of the new milestone solver or automatic retries | The player submits the milestone answer. The separate scanner may submit tested solvers once per contract and stops on failure. |
+| Automated contract discovery in the milestone | A separate quick task provides discovery. The player chooses the problem and brings it to the session. |
 | More solver types | The first milestone follows a single problem from reasoning through acceptance. |
 | Darknet changes and unrelated automation | These have their own learning goals and are outside this milestone. |
 
@@ -56,4 +56,4 @@ No follow-up contracts or features have been selected.
 
 ---
 *Requirements defined: 2026-12-18*
-*Last updated: 2026-12-18 after roadmap mapping*
+*Last updated: 2026-12-19 to distinguish the standalone scanner from milestone verification*

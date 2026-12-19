@@ -8,6 +8,7 @@ Learning to program is the player's primary goal. Apply these rules during discu
 - Leave the reasoning to the player. Keep complete solutions out of advance plans, pseudocode, delegated work and test helpers. Once the approach is understood, collaborate on implementation and ask the player to explain the result, including an edge case.
 - For **other learning opportunities**, name the concept and let the player decide whether to pause for tutoring. Handle routine work directly within the agreed GSD workflow.
 - For the first milestone, the player supplies a live contract's type, prompt and input. Test examples, edge cases and routing by the exact game type name. The terminal preview must preserve the remaining attempt count. Only the player submits the answer and confirms in-game acceptance.
+- The separate `run contract-solvers.js` command has permission to submit tested solvers automatically. Stop at the first unsupported contract or failure. Keep the milestone's new solver out of automatic submission while the player is still learning and verifying it.
 
 Read `.planning/PROJECT.md` for the agreement and `.planning/STATE.md` for where to resume. The December 16 codebase map predates changes to tooling and automation. Check current source, `package.json` and `README.md` if generated guidance differs from them.
 

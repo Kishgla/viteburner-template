@@ -36,7 +36,7 @@ Existing capabilities inferred from the repository at `7a0f775`.
 
 ### Out of Scope
 
-- Automatic submission — I want to review and enter the answer myself.
+- Automatic submission of the first milestone's new solver — I want to review and enter that answer myself. The standalone scanner may submit existing solvers that pass their checks.
 - A catalog of new solvers or automated completion of every contract — one problem is enough to practice the full process.
 - Darknet changes and unrelated items in `notes/TODO.md` — these remain separate work. The tutoring agreement applies when we return to them.
 
@@ -60,6 +60,7 @@ The December 16 codebase map predates changes to the launcher, scheduler, darkne
 | Offer tutoring elsewhere and handle routine work directly | Keep the player in control of where to invest learning time | — Pending |
 | Select the contract in Phase 1 | Work with the contracts actually available in the current game | — Pending |
 | Require local tests and a player-submitted correct answer | Check both understanding and integration with the game | — Pending |
+| Allow one automatic attempt per tested contract in the standalone scanner | Find the next learning opportunity and stop on the first failure | Local simulation passed, live check pending |
 
 ## Evolution
 
@@ -68,4 +69,4 @@ After each phase, move verified requirements to Validated with a phase reference
 After each milestone, review every section, check that learning still drives priorities, revisit exclusions and update the project context with the current game and codebase.
 
 ---
-*Last updated: 2026-12-18 after initialization*
+*Last updated: 2026-12-19 after adding the standalone scanner*

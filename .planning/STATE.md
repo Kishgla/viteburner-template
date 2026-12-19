@@ -1,6 +1,13 @@
 ---
-gsd_state_version: '1.0'
+gsd_state_version: "1.0"
+current_phase: 1
+current_phase_name: A solver I can explain
 status: planning
+stopped_at: Scanner ready. Start `$gsd-discuss-phase 1` with the player's chosen contract type, prompt and input.
+last_updated: "2026-12-19T08:06:13.176Z"
+last_activity: 2026-12-19
+last_activity_desc: Completed quick task 261218-w56, discover and route coding contracts.
+state_head: 28d2d345b14421e649eafac5569ccde263d4c91f
 progress:
   total_phases: 2
   completed_phases: 0
@@ -13,7 +20,7 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-18)
+See: .planning/PROJECT.md (updated 2026-12-19)
 
 **Core value:** I should be able to explain why the code works and apply what I learned to the next problem.
 **Current focus:** Phase 1 — A solver I can explain
@@ -23,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-18)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-18 — Player approved both phases covering all eight requirements.
+Last activity: 2026-12-19 — Completed quick task 261218-w56, discover and route coding contracts.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -53,6 +60,7 @@ See the key decisions in PROJECT.md.
 - I’ll choose a live contract at the start of Phase 1 and paste the exact type, prompt and input.
 - Ask me to explain my approach and trace a concrete example before we implement it together. If I get stuck, offer a small hint or counterexample and wait for me to try again. Keep solutions out of plans and test helpers.
 - I’ll explain the tested solver, check the attempt count around the terminal preview and submit the answer myself. Only I can confirm live acceptance.
+- I can run `contract-solvers.js` separately to submit tested answers and find a new problem. Stop on the first unsupported contract or failure.
 
 ### Pending Todos
 
@@ -60,7 +68,13 @@ None yet.
 
 ### Blockers/Concerns
 
-None. Contract selection, local tests and live verification are all pending.
+The scanner has been tested locally. The player still needs to choose a new contract for the milestone and confirm the live result.
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261218-w56 | Discover and route coding contracts | 2026-12-19 | 28d2d34 | [261218-w56-discover-and-route-coding-contracts](./quick/261218-w56-discover-and-route-coding-contracts/) |
 
 ## Deferred Items
 
@@ -70,6 +84,6 @@ None. Contract selection, local tests and live verification are all pending.
 
 ## Session Continuity
 
-Last session: 2026-12-18 20:15
-Stopped at: Roadmap approved. Start `$gsd-discuss-phase 1` with the player's chosen contract type, prompt and input.
+Last session: 2026-12-19 00:05
+Stopped at: Scanner ready. Start `$gsd-discuss-phase 1` with the player's chosen contract type, prompt and input.
 Resume file: None
