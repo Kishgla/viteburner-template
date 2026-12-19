@@ -20,11 +20,11 @@
 ### In-game use
 
 - [ ] **LIVE-01**: I can select a contract and print its candidate answer in the Bitburner terminal with the number of attempts remaining unchanged.
-- [ ] **LIVE-02**: I can submit that answer myself in Bitburner and confirm the game accepts it.
+- [ ] **LIVE-02**: I can submit the answer myself or let the scanner submit the tested graph solver's answer and confirm that Bitburner accepts it.
 
 ## Acceptance Criteria
 
-The player describes and traces the approach before joint implementation. The local test results demonstrate the solver and registry behavior. In the game, the player checks the attempt count before and after previewing the answer, then confirms the result of their own submission. Only the player can confirm understanding and live acceptance.
+The player describes and traces the approach before joint implementation. The local test results demonstrate the solver and registry behavior. In the game, the player checks the attempt count before and after previewing the answer and confirms the result of a manual or authorized scanner submission. Only the player can confirm understanding and live acceptance.
 
 ## v2 Requirements
 
@@ -34,7 +34,7 @@ No follow-up contracts or features have been selected.
 
 | Feature | Reason |
 |---------|--------|
-| Automatic submission of the new milestone solver or automatic retries | The player submits the milestone answer. The separate scanner may submit tested solvers once per contract and stops on failure. |
+| Automatic retries | The scanner may submit tested graph and subarray answers once per contract per scan. A failure stops the scan. |
 | Automated contract discovery in the milestone | A separate quick task provides discovery. The player chooses the problem and brings it to the session. |
 | More solver types | The first milestone follows a single problem from reasoning through acceptance. |
 | Darknet changes and unrelated automation | These have their own learning goals and are outside this milestone. |
@@ -56,4 +56,4 @@ No follow-up contracts or features have been selected.
 
 ---
 *Requirements defined: 2026-12-18*
-*Last updated: 2026-12-19 to distinguish the standalone scanner from milestone verification*
+*Last updated: 2026-12-19 to allow the scanner to submit tested graph answers*

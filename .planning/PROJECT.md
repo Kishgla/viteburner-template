@@ -2,7 +2,7 @@
 
 ## What This Is
 
-This is my personal collection of Bitburner scripts and a place to learn programming through play. I use Codex as both a tutor and an implementation partner. The first GSD milestone follows one new coding contract from my own reasoning through a correct answer I submit in the game.
+This is my personal collection of Bitburner scripts and a place to learn programming through play. I use Codex as both a tutor and an implementation partner. The first GSD milestone follows one new coding contract from my own reasoning through an answer Bitburner accepts.
 
 ## Core Value
 
@@ -32,11 +32,11 @@ Existing capabilities inferred from the repository at `7a0f775`.
 - [ ] Pick one new contract from those available in my game at the start of Phase 1.
 - [ ] Explain my approach and trace an example before we implement the solver together.
 - [ ] Test the new solver locally and explain why it works, including an edge case.
-- [ ] Produce a candidate answer for my chosen contract and submit it myself. Finish when Bitburner accepts it.
+- [ ] Preview the answer without spending an attempt and confirm that Bitburner accepts the answer submitted by me or the scanner.
 
 ### Out of Scope
 
-- Automatic submission of the first milestone's new solver — I want to review and enter that answer myself. The standalone scanner may submit existing solvers that pass their checks.
+- Automatic retries — The standalone scanner stops at the first failure so I can investigate before spending another attempt.
 - A catalog of new solvers or automated completion of every contract — one problem is enough to practice the full process.
 - Darknet changes and unrelated items in `notes/TODO.md` — these remain separate work. The tutoring agreement applies when we return to them.
 
@@ -44,13 +44,13 @@ Existing capabilities inferred from the repository at `7a0f775`.
 
 Earlier sessions used a tutor-only rule. I now want coding agents to handle routine work and help implement ideas I understand. Contracts are a chance to practice algorithms and cryptography. The darknet gives me a way to study programs that run on multiple hosts at once.
 
-The December 16 codebase map predates changes to the launcher, scheduler, darknet and validation tooling. Check current source and `package.json` when planning. The existing registry has one entry, `SubarrayWithMaximumSum`. Other functions and placeholders in the file may be unregistered. The Bitburner declarations use display names such as `Subarray with Maximum Sum`. Verify the chosen type against the game when connecting it to the registry.
+The December 16 codebase map predates changes to the launcher, scheduler, darknet and validation tooling. Check current source and `package.json` when planning. I authorized the scanner to submit tested answers for `Subarray with Maximum Sum` and `Proper 2-Coloring of a Graph`. Use `run contract-solvers.js --preview` for a read-only preview.
 
 ## Constraints
 
 - **Runtime** — Keep gameplay code compatible with the repository's Netscript JavaScript modules and Viteburner sync. Use the local game declarations for API details.
 - **Verification** — Keep local tests separate from the live result. The player confirms acceptance in Bitburner. Local test results alone cannot establish it.
-- **Learning** — A plan, automated execution or a delegated task must preserve the player's explanation and manual submission steps.
+- **Learning** — Preserve the player's explanation and choice of how to submit the answer throughout planning, execution and delegation.
 
 ## Key Decisions
 
@@ -59,7 +59,7 @@ The December 16 codebase map predates changes to the launcher, scheduler, darkne
 | Use guided reasoning followed by shared implementation for contracts and darknet coordination | Practice the underlying concepts while benefiting from coding agents | — Pending |
 | Offer tutoring elsewhere and handle routine work directly | Keep the player in control of where to invest learning time | — Pending |
 | Select the contract in Phase 1 | Work with the contracts actually available in the current game | — Pending |
-| Require local tests and a player-submitted correct answer | Check both understanding and integration with the game | — Pending |
+| Require local tests and player confirmation of acceptance | Check both understanding and integration with the game | Live check pending |
 | Allow one automatic attempt per tested contract in the standalone scanner | Find the next learning opportunity and stop on the first failure | Local simulation passed, live check pending |
 
 ## Evolution
@@ -69,4 +69,4 @@ After each phase, move verified requirements to Validated with a phase reference
 After each milestone, review every section, check that learning still drives priorities, revisit exclusions and update the project context with the current game and codebase.
 
 ---
-*Last updated: 2026-12-19 after adding the standalone scanner*
+*Last updated: 2026-12-19 after authorizing graph submissions*

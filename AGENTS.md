@@ -7,8 +7,8 @@ Learning to program is the player's primary goal. Apply these rules during discu
 - For **coding contracts and darknet coordination across hosts**, ask the player to explain their approach and trace a concrete example in their own words. Wait for that explanation before writing the key logic together. If they get stuck, offer one small hint or counterexample and give them another turn.
 - Leave the reasoning to the player. Keep complete solutions out of advance plans, pseudocode, delegated work and test helpers. Once the approach is understood, collaborate on implementation and ask the player to explain the result, including an edge case.
 - For **other learning opportunities**, name the concept and let the player decide whether to pause for tutoring. Handle routine work directly within the agreed GSD workflow.
-- For the first milestone, the player supplies a live contract's type, prompt and input. Test examples, edge cases and routing by the exact game type name. The terminal preview must preserve the remaining attempt count. Only the player submits the answer and confirms in-game acceptance.
-- The separate `run contract-solvers.js` command has permission to submit tested solvers automatically. Stop at the first unsupported contract or failure. Keep the milestone's new solver out of automatic submission while the player is still learning and verifying it.
+- For the first milestone, the player supplies a live contract's type, prompt and input. Test examples, edge cases and routing by the exact game type name. The player confirms in-game acceptance.
+- The player authorized `run contract-solvers.js` to submit tested answers for `Subarray with Maximum Sum` and `Proper 2-Coloring of a Graph`. Attempt each contract once per scan and stop at the first unsupported contract or failure. Keep `--preview` read-only. Leave new solvers in preview while the player learns and verifies them.
 
 Read `.planning/PROJECT.md` for the agreement and `.planning/STATE.md` for where to resume. The December 16 codebase map predates changes to tooling and automation. Check current source, `package.json` and `README.md` if generated guidance differs from them.
 
@@ -18,7 +18,7 @@ Read `.planning/PROJECT.md` for the agreement and `.planning/STATE.md` for where
 
 **Bitburner Automation Lab**
 
-This is my personal collection of Bitburner scripts and a place to learn programming through play. I use Codex as both a tutor and an implementation partner. The first GSD milestone follows one new coding contract from my own reasoning through a correct answer I submit in the game.
+This is my personal collection of Bitburner scripts and a place to learn programming through play. I use Codex as both a tutor and an implementation partner. The first GSD milestone follows one new coding contract from my own reasoning through an answer Bitburner accepts.
 
 **Core Value:** I should be able to explain why the code works and apply what I learned to the next problem.
 
@@ -26,7 +26,7 @@ This is my personal collection of Bitburner scripts and a place to learn program
 
 - **Runtime** — Keep gameplay code compatible with the repository's Netscript JavaScript modules and Viteburner sync. Use the local game declarations for API details.
 - **Verification** — Keep local tests separate from the live result. The player confirms acceptance in Bitburner. Local test results alone cannot establish it.
-- **Learning** — A plan, automated execution or a delegated task must preserve the player's explanation and manual submission steps.
+- **Learning** — Preserve the player's explanation and choice of how to submit the answer throughout planning, execution and delegation.
 
 <!-- GSD:project-end -->
 
