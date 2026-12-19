@@ -1,7 +1,8 @@
 /**
  * Usage: run contract-solvers.js
  * Scan once from home. Print the first contract without a tested solver and exit.
- * Automatically submit tested answers. A rejection costs one attempt and stops the scan.
+ * Preview graph answers for manual submission and stop without spending a graph attempt.
+ * Automatically submit tested subarray answers. A rejection costs one attempt and stops the scan.
  * Use `node --watch tools/check-subarray.mjs` to test edits without spending tries.
  * @param {NS} ns
  */
@@ -10,11 +11,15 @@ export async function main(ns) {
 }
 
 const SUBARRAY = 'Subarray with Maximum Sum';
+const GRAPH = 'Proper 2-Coloring of a Graph';
+
+/** @typedef {[number, [number, number][]]} GraphData */
 
 /** The compact name is retained for callers of the original registry. */
 export const SOLVERS = Object.freeze({
   [SUBARRAY]: subarrayWithMaximumSum,
   SubarrayWithMaximumSum: subarrayWithMaximumSum,
+  [GRAPH]: proper2ColoringOfAGraph,
 });
 
 /**
@@ -26,14 +31,23 @@ export function hasSolver(type) {
 }
 
 /**
+ * @param {number[] | GraphData} data
+ * @returns {data is GraphData}
+ */
+function isGraphData(data) {
+  return data.length === 2 && Array.isArray(data[1]);
+}
+
+/**
  * @param {string} type
- * @param {number[]} data
+ * @param {number[] | GraphData} data
  * @param {Pick<NS, 'print'>} [ns]
  */
 export async function solveContract(type, data, ns) {
   if (!hasSolver(type)) return null;
   try {
-    return await SOLVERS[type](data);
+    if (type === GRAPH) return isGraphData(data) ? await SOLVERS[type](data) : null;
+    return isGraphData(data) ? null : await SOLVERS[type](data);
   } catch (err) {
     ns?.print(`Error running solver for ${type}: ${err}`);
     return null;
@@ -70,6 +84,12 @@ export async function scanContracts(ns, solve = SOLVERS[SUBARRAY]) {
         const tries = contract.numTriesRemaining();
         details = describeContract(contract, tries);
         // Registration alone never grants permission to spend a try.
+        if (contract.type === GRAPH) {
+          const answer = await solveContract(contract.type, contract.data, ns);
+          if (answer === null) throw new Error('Graph solver failed. No attempt made.');
+          ns.tprint(`Preview for manual submission at ${location}\n${details}\nCandidate: ${JSON.stringify(answer)}`);
+          return;
+        }
         if (contract.type !== SUBARRAY) {
           ns.tprint(`No tested solver for ${location}\n${details}`);
           return;
@@ -239,15 +259,41 @@ export function hammingCodesIntegerToEncodedBinary(data) {
  * 	@return
  */
 
-/** Proper2ColoringOfAGraph
- * 	@param
- * 	@return
+/**
+ * @param {GraphData} data
+ * @returns {(0 | 1)[]} One color per vertex, or [] if no coloring exists.
  */
 export function proper2ColoringOfAGraph(data) {
-  const graph = data;
-  const n = graph.length;
+  const n = data[0];
+  const edges = data[1];
   const colors = new Array(n).fill(-1); // -1: uncolored, 0: color A, 1: color B
 
+  /** @type {number[][]} */
+  const neighbors = Array.from({ length: n }, () => []);
+  for (const [u, v] of edges) {
+    neighbors[u].push(v);
+    neighbors[v].push(u);
+  }
+
+  for (let i = 0; i < n; i++) {
+    if (colors[i] === -1) {
+      colors[i] = 0; // Start coloring with color A
+      const queue = [i];
+
+      for (let head = 0; head < queue.length; head++) {
+        const u = queue[head];
+        for (const v of neighbors[u]) {
+          if (colors[v] === -1) {
+            colors[v] = 1 - colors[u];
+            queue.push(v);
+          } else if (colors[v] === colors[u]) {
+            return [];
+          }
+        }
+      }
+    }
+  }
+  return colors;
 }
 
 /** SanitizeParenthesesInExpression

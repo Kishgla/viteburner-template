@@ -90,6 +90,7 @@ test('a failed read reports its location and stops immediately', async () => {
 });
 
 const type = 'Subarray with Maximum Sum';
+const graphType = 'Proper 2-Coloring of a Graph';
 
 function known(data, reward = 'cash') {
   return { ...unknown, type, data, submit: () => reward };
@@ -101,14 +102,120 @@ function fixture(input) {
   return answers[input.join(',')];
 }
 
-test('both public type names select the player solver, inherited names are ignored', async () => {
+test('the registry accepts both subarray names and only the exact graph name', async () => {
   for (const name of [type, 'SubarrayWithMaximumSum']) {
     assert.equal(contracts.hasSolver(name), true);
     assert.equal(contracts.SOLVERS[name], contracts.subarrayWithMaximumSum);
   }
-  for (const name of ['constructor', 'toString', 'Proper 2-Coloring of a Graph']) {
+  assert.equal(contracts.hasSolver(graphType), true);
+  assert.equal(contracts.SOLVERS[graphType], contracts.proper2ColoringOfAGraph);
+  for (const name of ['constructor', 'toString', 'Proper2ColoringOfAGraph', 'Proper 2-Coloring of a graph']) {
     assert.equal(contracts.hasSolver(name), false);
     assert.equal(await contracts.solveContract(name, []), null);
+  }
+});
+
+const disconnected = [
+  6,
+  [
+    [0, 1],
+    [1, 2],
+    [3, 4],
+  ],
+];
+const triangle = [
+  3,
+  [
+    [0, 1],
+    [1, 2],
+    [2, 0],
+  ],
+];
+
+function assertColoring([vertices, edges], colors) {
+  assert.ok(Array.isArray(colors));
+  assert.equal(colors.length, vertices);
+  for (const color of colors) assert.ok(color === 0 || color === 1);
+  for (const [u, v] of edges) assert.notEqual(colors[u], colors[v]);
+}
+
+test('graph answers color every vertex, including isolated and disconnected vertices', async () => {
+  const square = [
+    4,
+    [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 0],
+    ],
+  ];
+  for (const data of [square, disconnected, [1, []]]) {
+    assertColoring(data, await contracts.solveContract(graphType, data));
+  }
+});
+
+test('a triangle or an odd cycle in a later component gives an empty answer', async () => {
+  const laterCycle = [
+    7,
+    [
+      [0, 1],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 2],
+    ],
+  ];
+  for (const data of [triangle, laterCycle]) {
+    assert.deepEqual(await contracts.solveContract(graphType, data), []);
+  }
+});
+
+test('mismatched inputs fail without previewing or submitting an answer', async () => {
+  assert.equal(await contracts.solveContract(type, disconnected), null);
+  const bad = { ...unknown, type: graphType, data: [1, 2] };
+  const mock = game({ home: { 'bad.cct': bad, 'later.cct': known([42]) } });
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.reads, [['home', 'bad.cct']]);
+  assert.deepEqual(mock.attempts, []);
+  assert.equal(mock.alerts.length, 1);
+  assert.match(mock.output[0], /Graph solver failed/);
+  assert.doesNotMatch(mock.output[0], /Candidate:/);
+});
+
+test('main previews a graph coloring or [] and stops before spending any tries', async () => {
+  for (const data of [disconnected, triangle]) {
+    let tries = 4;
+    const graph = {
+      type: graphType,
+      data,
+      description: 'Color the vertices.',
+      numTriesRemaining: () => tries,
+      submit: () => --tries,
+    };
+    const mock = game({ alpha: { 'color.cct': graph, 'later.cct': known([42]) } });
+    await contracts.main(mock.ns);
+    assert.deepEqual(mock.reads, [['alpha', 'color.cct']]);
+    assert.deepEqual(mock.attempts, []);
+    assert.equal(tries, 4);
+    assert.deepEqual(mock.alerts, []);
+    const report = mock.output.join('\n');
+    assert.match(report, /manual submission/i);
+    for (const detail of [
+      'alpha',
+      'color.cct',
+      graphType,
+      graph.description,
+      JSON.stringify(data),
+      'Tries remaining: 4',
+    ]) {
+      assert.ok(report.includes(detail), report);
+    }
+    const candidate = report.match(/^Candidate: (.+)$/m);
+    assert.ok(candidate, report);
+    const answer = JSON.parse(candidate[1]);
+    if (data === triangle) assert.deepEqual(answer, []);
+    else assertColoring(data, answer);
   }
 });
 
