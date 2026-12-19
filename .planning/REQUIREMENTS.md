@@ -43,17 +43,17 @@ No follow-up contracts or features have been selected.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| LEARN-01 | Unassigned | Pending |
-| LEARN-02 | Unassigned | Pending |
-| LEARN-03 | Unassigned | Pending |
-| SOLVE-01 | Unassigned | Pending |
-| TEST-01 | Unassigned | Pending |
-| TEST-02 | Unassigned | Pending |
-| LIVE-01 | Unassigned | Pending |
-| LIVE-02 | Unassigned | Pending |
+| LEARN-01 | Phase 1 | Pending |
+| LEARN-02 | Phase 1 | Pending |
+| LEARN-03 | Phase 1 | Pending |
+| SOLVE-01 | Phase 1 | Pending |
+| TEST-01 | Phase 1 | Pending |
+| TEST-02 | Phase 1 | Pending |
+| LIVE-01 | Phase 2 | Pending |
+| LIVE-02 | Phase 2 | Pending |
 
-**Coverage:** 8 v1 requirements, 0 mapped to phases, 8 awaiting the roadmap.
+**Coverage:** All 8 v1 requirements map to exactly one phase. All are pending.
 
 ---
 *Requirements defined: 2026-12-18*
-*Last updated: 2026-12-18 after scope approval*
+*Last updated: 2026-12-18 after roadmap mapping*
