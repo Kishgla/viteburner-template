@@ -1,4 +1,37 @@
-// Registry of coding contract solvers
+/**
+ * Run `run contract-solvers.js` from home to find coding contracts.
+ * Stop at the first contract that needs the player's attention.
+ * @param {NS} ns
+ */
+export async function main(ns) {
+  const hosts = new Set(['home']);
+  let location = 'home';
+  try {
+    for (const host of hosts) {
+      location = host;
+      for (const file of ns.ls(host, '.cct')) {
+        if (!file.endsWith('.cct')) continue;
+        location = `${host} / ${file}`;
+        const contract = ns.codingcontract.getContract(file, host);
+        ns.tprint(`No tested solver for ${location}\n${describeContract(contract)}`);
+        return;
+      }
+      for (const neighbor of ns.scan(host)) hosts.add(neighbor);
+    }
+    ns.tprint('Scan complete. No coding contracts found.');
+  } catch (error) {
+    const message = `Stopped at ${location}: ${error}`;
+    ns.tprint(message);
+    ns.alert(message);
+  }
+}
+
+/** @param {import('@ns').CodingContractObject} contract */
+function describeContract(contract) {
+  const { type, description, data } = contract;
+  const input = typeof data === 'bigint' ? String(data) : JSON.stringify(data);
+  return `Type: ${type}\nTries remaining: ${contract.numTriesRemaining()}\n${description}\nInput: ${input}`;
+}
 
 /** Map of contract types to solver functions */
 export const SOLVERS = Object.freeze({
