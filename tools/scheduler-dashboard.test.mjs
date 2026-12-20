@@ -399,6 +399,21 @@ test('batch sizing shares one hack fraction between thread count and recovery', 
   assert.ok(hacks.every((job) => job.threads === 3));
 });
 
+test('help prints public options and examples without touching the running scheduler', async () => {
+  for (const args of [['--help'], ['-h'], [20, '--share', '--help']]) {
+    const messages = [];
+    await main({ args, tprint: (line) => messages.push(line) });
+    assert.equal(messages.length, 1);
+    const [help] = messages;
+    assert.match(help, /run dynamic-hack-scheduler\.js \[port\]/);
+    assert.match(help, /1-20/);
+    assert.match(help, /--status-interval=N.*2000.*250/);
+    for (const option of ['--xp', '--share', '--event-only', '--version', '--help']) assert.ok(help.includes(option));
+    assert.match(help, /run dynamic-hack-scheduler\.js 20 --xp --share/);
+    assert.doesNotMatch(help, /--scheduler-version|--test-fail/);
+  }
+});
+
 test('equivalent, malformed and unavailable settings leave the current owner intact', async (t) => {
   const { ns, jobs } = fixture(t);
   const owner = { filename: ns.getScriptName(), pid: 5, args: [20, '--xp', version] };
@@ -446,6 +461,7 @@ test('invalid intervals exit before claiming the scheduler', async () => {
     });
     assert.equal(messages.length, 1);
     assert.match(messages[0], values.length > 1 ? /only be supplied once/ : /integer of at least 250/);
+    assert.match(messages[0], /--help/);
   }
 });
 

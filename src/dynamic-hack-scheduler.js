@@ -25,6 +25,7 @@
  *   run test-scripts/batch-tracking-report.js 20
  *
  * Options:
+ *   -h, --help           Show usage and examples without changing the running scheduler.
  *   --version            Print the installed version without changing the running scheduler.
  *   --status-interval=N  Dashboard refresh interval in milliseconds (minimum 250).
  *   --event-only         Disable dashboard refreshes and retain event logging.
@@ -358,6 +359,26 @@ function configuredExecFailure(args) {
   if (marker === undefined) return null;
   const value = String(marker).slice(EXEC_FAILURE_ARG.length);
   return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+}
+
+function schedulerHelp() {
+  return `Dynamic hack scheduler v${SINGLETON_VERSION}
+run dynamic-hack-scheduler.js [port] [options]
+
+  port                 Publish tracking snapshots on port 1-20. Omit to disable tracking.
+  --xp                 Use spare RAM for grow XP on ${XP_TARGET}.
+  --share              Use spare RAM for faction reputation. Requires ${SHARE} on home.
+  --status-interval=N  Refresh the dashboard every N ms (default ${DEFAULT_STATUS_INTERVAL}, minimum ${MIN_STATUS_INTERVAL}).
+  --event-only         Log events instead of refreshing the dashboard. Tracking stays active.
+  --version            Print the installed version and exit.
+  -h, --help           Show this help and exit.
+
+With both --share and --xp, sharing gets up to half the spare RAM and XP gets the rest.
+Relaunch with all desired options. Omitted settings return to their defaults.
+
+Examples
+  run dynamic-hack-scheduler.js --xp
+  run dynamic-hack-scheduler.js 20 --xp --share --status-interval=500`;
 }
 
 /** @param {NS['args']} args */
@@ -1004,13 +1025,17 @@ function renderStatus(ns, targetStatuses, trackedBatches, trackedPreps, latestFa
 |* Main Loop                                                                   *|
 \*******************************************************************************/
 export async function main(ns) {
+  if (ns.args.includes('--help') || ns.args.includes('-h')) {
+    ns.tprint(schedulerHelp());
+    return;
+  }
   if (ns.args.length === 1 && ns.args[0] === '--version') {
     ns.tprint(`Installed scheduler v${SINGLETON_VERSION}`);
     return;
   }
   const options = schedulerOptions(ns.args);
   if ('error' in options) {
-    ns.tprint(`${ns.getScriptName()}: ${options.error}`);
+    ns.tprint(`${ns.getScriptName()}: ${options.error} Use --help for usage.`);
     return;
   }
   const { xpEnabled, shareEnabled, trackingPort, eventOnly, interval } = options;
