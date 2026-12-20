@@ -329,7 +329,7 @@ export function reportPreview(ns, ready, unresolved, hostErrors) {
   const errors = `${hostErrors} host error${hostErrors === 1 ? '' : 's'}`;
   const summary = `Contract preview | ${ready + unresolved} found | ${ready} ready | ${unresolved} unresolved | ${errors}`;
   ns.toast(summary, hostErrors ? 'warning' : 'info', 6000);
-  if (ready > 0) ns.tprint(`${ready} solvable contract${ready === 1 ? '' : 's'}.`);
+  if (ready > 0) ns.tprint(`INFO: ${ready} solvable contract${ready === 1 ? '' : 's'}.`);
 }
 
 /** @param {NS} ns @param {Parameters<typeof createAnswerChecker>} solvers */

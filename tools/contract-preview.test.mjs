@@ -83,7 +83,7 @@ test('a single checker reports all ready contracts across hosts without submitti
     alpha: { 'first.cct': { ...known, data: [0] } },
   });
   assert.equal(result.launches, 1);
-  assert.deepEqual(result.lines, ['2 solvable contracts.']);
+  assert.deepEqual(result.lines, ['INFO: 2 solvable contracts.']);
 });
 
 test('both previews count only eligible Vigenère contracts and stay quiet when none are ready', async (t) => {
@@ -99,7 +99,7 @@ test('both previews count only eligible Vigenère contracts and stay quiet when 
 
   const one = await preview(t, { home: skipped, syscore: { 'ready.cct': cipher } });
   assert.equal(one.launches, 1);
-  assert.deepEqual(one.lines, ['1 solvable contract.']);
+  assert.deepEqual(one.lines, ['INFO: 1 solvable contract.']);
   assert.match(one.toasts[0][0], /4 found \| 1 ready \| 3 unresolved/);
 });
 
@@ -110,7 +110,7 @@ test('discovery errors survive the handoff without hiding a later candidate', as
     beta: { 'ready.cct': known },
   });
   assert.equal(result.toasts[0][1], 'warning');
-  assert.deepEqual(result.lines, ['1 solvable contract.']);
+  assert.deepEqual(result.lines, ['INFO: 1 solvable contract.']);
 });
 
 test('exhausted, disappearing and malformed candidates leave the terminal quiet', async (t) => {

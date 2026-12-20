@@ -157,7 +157,7 @@ for (const ready of [0, 1]) {
     assert.ok(ns.toast.mock.calls[0].arguments[0].includes(`1 found | ${ready} ready`));
     assert.deepEqual(
       ns.tprint.mock.calls.map((call) => call.arguments),
-      ready ? [['1 solvable contract.']] : [],
+      ready ? [['INFO: 1 solvable contract.']] : [],
     );
   });
 }

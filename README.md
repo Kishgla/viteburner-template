@@ -17,7 +17,7 @@ In bitburner, select "Options > Remote API", enter the port of viteburner displa
 
 ## Coding contracts
 
-The active hack scheduler requests a read-only preview on home after ten minutes and every ten minutes thereafter. One six-second toast shows the counts found, ready and unresolved, plus host errors. The terminal stays quiet unless a tested answer is ready. For example, it might print `2 solvable contracts.` An active scan skips that interval.
+The active hack scheduler requests a read-only preview on home after ten minutes and every ten minutes thereafter. One six-second toast shows the counts found, ready and unresolved, plus host errors. The terminal stays quiet unless a tested answer is ready. A positive count such as `INFO: 2 solvable contracts.` also triggers the Matrix background's info flash. An active scan skips that interval.
 
 After syncing all the scripts, relaunch with your usual arguments to load scheduler v13. The default is `run dynamic-hack-scheduler.js --xp`. Include your tracking port and other flags if you use them. If two schedulers cannot fit during the upgrade, use `ps` to find the old scheduler and `kill <PID>` to stop only that process. Then start the updated scheduler. The new owner recovers running batches and prep jobs. `run automate.js` skips a scheduler that is already running.
 

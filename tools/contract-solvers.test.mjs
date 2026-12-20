@@ -216,7 +216,7 @@ test('compact preview summarizes all 88 contracts in a toast and prints only the
   await contracts.main(mock.ns);
   assert.equal(mock.reads.length, 88);
   assert.deepEqual(mock.attempts, []);
-  assert.deepEqual(mock.output, ['1 solvable contract.']);
+  assert.deepEqual(mock.output, ['INFO: 1 solvable contract.']);
   assert.deepEqual(mock.toasts, [
     {
       message: 'Contract preview | 88 found | 1 ready | 87 unresolved | 0 host errors',
@@ -234,7 +234,7 @@ test('compact preview counts multiple prepared answers even when a host fails', 
   };
   await contracts.main(mock.ns);
   assert.deepEqual(mock.attempts, []);
-  assert.deepEqual(mock.output, ['2 solvable contracts.']);
+  assert.deepEqual(mock.output, ['INFO: 2 solvable contracts.']);
   assert.equal(mock.toasts.length, 1);
   assert.equal(mock.toasts[0].variant, 'warning');
   assert.match(mock.toasts[0].message, /2 found.*2 ready.*0 unresolved.*1 host error/);
