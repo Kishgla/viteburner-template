@@ -2,7 +2,7 @@
  * run contract-solvers.js submits each tested answer once per scan, including Total Ways to Sum II.
  * Submit manually before running the scanner if desired. A rejection costs one try.
  * Show every reward, then group unresolved contracts by type with one example location.
- * run contract-solvers.js --preview gives a one-line summary and a toast without submitting.
+ * run contract-solvers.js --preview spends no tries. It shows totals in a toast and prints a count if any are solvable.
  * run contract-solvers.js --preview --details shows prompts, inputs, candidates and remaining tries.
  * Append a host and filename to --preview --details to inspect just one contract.
  * Use `node --watch tools/check-subarray.mjs` to test edits without spending tries.
@@ -35,6 +35,15 @@ export const SOLVERS = Object.freeze({
  */
 export function hasSolver(type) {
   return Object.hasOwn(SOLVERS, type);
+}
+
+/**
+ * Ignore the original registry alias when reading game files.
+ * @param {string} type
+ * @returns {type is Exclude<keyof typeof SOLVERS, 'SubarrayWithMaximumSum'>}
+ */
+export function hasGameSolver(type) {
+  return hasSolver(type) && type !== 'SubarrayWithMaximumSum';
 }
 
 /**
@@ -192,7 +201,7 @@ function verifySubarray(solve) {
  * @param {NS} ns
  * @param {string[]} hostErrors
  */
-function* findContracts(ns, hostErrors) {
+export function* findContracts(ns, hostErrors) {
   const hosts = new Set(['home']);
   for (const host of hosts) {
     try {
@@ -211,25 +220,18 @@ function* findContracts(ns, hostErrors) {
 }
 
 /**
- * @param {NS} ns
+ * Share the per-type runtime checks between full scans and low-RAM previews.
  * @param {typeof subarrayWithMaximumSum} [solve] Substitute a fixture for local scanner tests.
  * @param {typeof proper2ColoringOfAGraph} [solveGraph] Substitute a graph solver for local scanner tests.
  * @param {typeof minimumPathSumInATriangle} [solveTriangle] Substitute a triangle solver for local scanner tests.
  * @param {typeof totalWaysToSumII} [solveSumII] Substitute a sum solver for local scanner tests.
  */
-export async function scanContracts(
-  ns,
+export function createAnswerChecker(
   solve = SOLVERS[SUBARRAY],
   solveGraph = SOLVERS[GRAPH],
   solveTriangle = SOLVERS[TRIANGLE],
   solveSumII = SOLVERS[SUM_II],
 ) {
-  const options = scanOptions(ns.args ?? []);
-  if (!options) {
-    ns.tprint('Usage: run contract-solvers.js [--preview [--details [host file.cct]]]');
-    return;
-  }
-  const { preview, detailed, selected } = options;
   // Only exact game types with a runtime check can spend a try.
   const checks = {
     [SUBARRAY]: () => verifySubarray(solve),
@@ -240,10 +242,10 @@ export async function scanContracts(
   /** @type {Map<string, Error | null>} */
   const checkResults = new Map();
 
-  /** @param {import('@ns').CodingContractObject} contract */
+  /** @param {import('@ns').CodingContractObject | {type: string, data: unknown, submit?: never}} contract */
   async function prepareAnswer(contract) {
     const { type } = contract;
-    if (!hasSolver(type) || !Object.hasOwn(checks, type)) throw new Error('No tested solver.');
+    if (!hasGameSolver(type) || !Object.hasOwn(checks, type)) throw new Error('No tested solver.');
     // A failed check rules out this type for the scan. Other solvers can still run.
     if (!checkResults.has(type)) {
       try {
@@ -259,7 +261,7 @@ export async function scanContracts(
     if (contract.type === SUM_II) {
       const answer = checkedSumAnswer(contract.data, solveSumII);
       if (answer === null) throw new Error('Invalid Total Ways to Sum II input or answer. No attempt made.');
-      return { answer, submit: () => contract.submit(answer) };
+      return { answer, submit: () => contract.submit?.(answer) };
     }
     if (contract.type === GRAPH) {
       if (!isGraphData(contract.data)) throw new Error('Graph solver failed. Invalid input. No attempt made.');
@@ -267,22 +269,42 @@ export async function scanContracts(
       if (!Array.isArray(answer) || (answer.length !== 0 && !isColoring(contract.data, answer))) {
         throw new Error('Invalid graph answer. No attempt made.');
       }
-      return { answer, submit: () => contract.submit(answer) };
+      return { answer, submit: () => contract.submit?.(answer) };
     }
     if (contract.type === TRIANGLE) {
       if (!isTriangleData(contract.data)) throw new Error('Invalid triangle input. No attempt made.');
       const answer = solveTriangle(contract.data);
       if (!Number.isSafeInteger(answer)) throw new Error('Invalid triangle answer. No attempt made.');
-      return { answer, submit: () => contract.submit(answer) };
+      return { answer, submit: () => contract.submit?.(answer) };
     }
     if (contract.type === SUBARRAY) {
       if (!isSubarrayData(contract.data)) throw new Error('Invalid subarray input. No attempt made.');
       const answer = await solve([...contract.data]);
       if (!Number.isSafeInteger(answer)) throw new Error('Invalid solver answer. No attempt made.');
-      return { answer, submit: () => contract.submit(answer) };
+      return { answer, submit: () => contract.submit?.(answer) };
     }
     throw new Error(`Missing scanner for ${type}. No attempt made.`);
   }
+  return prepareAnswer;
+}
+
+/** @param {NS} ns @param {number} ready @param {number} unresolved @param {number} hostErrors */
+export function reportPreview(ns, ready, unresolved, hostErrors) {
+  const errors = `${hostErrors} host error${hostErrors === 1 ? '' : 's'}`;
+  const summary = `Contract preview | ${ready + unresolved} found | ${ready} ready | ${unresolved} unresolved | ${errors}`;
+  ns.toast(summary, hostErrors ? 'warning' : 'info', 6000);
+  if (ready > 0) ns.tprint(`${ready} solvable contract${ready === 1 ? '' : 's'}.`);
+}
+
+/** @param {NS} ns @param {Parameters<typeof createAnswerChecker>} solvers */
+export async function scanContracts(ns, ...solvers) {
+  const options = scanOptions(ns.args ?? []);
+  if (!options) {
+    ns.tprint('Usage: run contract-solvers.js [--preview [--details [host file.cct]]]');
+    return;
+  }
+  const { preview, detailed, selected } = options;
+  const prepareAnswer = createAnswerChecker(...solvers);
 
   /** @type {Map<string, {count: number, example: string}>} */
   const groups = new Map();
@@ -337,10 +359,7 @@ export async function scanContracts(
   }
 
   if (preview && !detailed) {
-    const errors = `${hostErrors.length} host error${hostErrors.length === 1 ? '' : 's'}`;
-    const summary = `Contract preview | ${completed + unresolved} found | ${completed} ready | ${unresolved} unresolved | ${errors}`;
-    ns.tprint(summary);
-    ns.toast(summary, hostErrors.length ? 'warning' : 'info');
+    reportPreview(ns, completed, unresolved, hostErrors.length);
     return;
   }
   const status = hostErrors.length ? 'Scan incomplete' : 'Scan complete';

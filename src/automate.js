@@ -1,20 +1,31 @@
-/** @param {NS} ns */
+import { previewPlan } from './contract-preview-plan.js';
+
+/**
+ * run automate.js starts missing services on home in order. Once the scheduler is
+ * running, leave room for a read-only preview when this launcher exits.
+ * @param {NS} ns
+ */
 export async function main(ns) {
-  const host = "home";
+  const host = 'home';
+  const scheduler = 'dynamic-hack-scheduler.js';
 
   const scripts = [
-    { file: "dynamic-hack-scheduler.js", args: ["--xp"] },
-    { file: "hacknet-automator.js", args: [] },
-    { file: "purchase-servers.js", args: [] },
-    { file: "gang-manager.js", args: [] },
-    { file: "Stock-trader.js", args: [] },
-    { file: "bitnode-progress.js", args: [] },
-    { file: "darknet-agent.js", args: [] },
+    { file: scheduler, args: ['--xp'] },
+    { file: 'hacknet-automator.js', args: [] },
+    { file: 'purchase-servers.js', args: [] },
+    { file: 'gang-manager.js', args: [] },
+    { file: 'Stock-trader.js', args: [] },
+    { file: 'bitnode-progress.js', args: [] },
+    { file: 'darknet-agent.js', args: [] },
   ];
 
   const processes = ns.ps(host);
+  const launcherThreads = processes.find(({ pid }) => pid === ns.pid)?.threads ?? 0;
+  const launcherRam = launcherThreads * ns.ramOverride();
+  let previewRam = 0;
   let started = 0;
   let alreadyRunning = 0;
+  let deferred = 0;
   let failed = 0;
 
   for (const script of scripts) {
@@ -22,9 +33,8 @@ export async function main(ns) {
     const existing = processes.find((process) => process.filename === script.file);
 
     if (existing) {
-      ns.tprint(
-        `SKIP  ${script.file} is already running (PID ${existing.pid})`
-      );
+      if (script.file === scheduler) previewRam = previewPlan(ns).ram;
+      ns.tprint(`SKIP  ${script.file} is already running (PID ${existing.pid})`);
       alreadyRunning++;
       continue;
     }
@@ -36,16 +46,23 @@ export async function main(ns) {
     }
 
     const requiredRam = ns.getScriptRam(script.file, host);
-    const freeRam =
-      ns.getServerMaxRam(host) - ns.getServerUsedRam(host);
+    const freeRam = Math.round((ns.getServerMaxRam(host) - ns.getServerUsedRam(host)) * 100) / 100;
 
     if (requiredRam > freeRam) {
       ns.tprint(
         `ERROR Cannot start ${script.file}: ` +
-        `requires ${ns.format.ram(requiredRam)}, ` +
-        `${ns.format.ram(freeRam)} available`
+          `requires ${ns.format.ram(requiredRam)}, ` +
+          `${ns.format.ram(freeRam)} available`,
       );
       failed++;
+      continue;
+    }
+
+    // Launches must fit right now. The preview can also use this launcher's RAM later.
+    const freeAfterExit = Math.round((freeRam - requiredRam + launcherRam) * 100) / 100;
+    if (freeAfterExit < previewRam) {
+      ns.tprint(`SKIP  ${script.file} to keep ${ns.format.ram(previewRam)} available for contract previews.`);
+      deferred++;
       continue;
     }
 
@@ -55,6 +72,7 @@ export async function main(ns) {
       ns.tprint(`ERROR Failed to start ${script.file}`);
       failed++;
     } else {
+      if (script.file === scheduler) previewRam = previewPlan(ns).ram;
       ns.tprint(`START ${script.file} (PID ${pid})`);
       started++;
     }
@@ -62,6 +80,7 @@ export async function main(ns) {
 
   ns.tprint(
     `Automation complete: ${started} started, ` +
-    `${alreadyRunning} already running, ${failed} failed.`
+      (deferred ? `${deferred} skipped for previews, ` : '') +
+      `${alreadyRunning} already running, ${failed} failed.`,
   );
 }

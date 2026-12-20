@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import ts from 'typescript';
+import { main as runScanner } from '../src/contract-solvers.js';
 import { main, SINGLETON_VERSION } from '../src/dynamic-hack-scheduler.js';
 const version = `--scheduler-version=${SINGLETON_VERSION}`;
+const scanner = 'contract-solvers.js';
+
+test('scheduler identifiers avoid the 10 GiB codingcontract.attempt name collision', () => {
+  for (const file of ['dynamic-hack-scheduler.js', 'helpers.js', 'contract-preview-plan.js']) {
+    const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
+    function check(node) {
+      if (ts.isIdentifier(node)) assert.notEqual(node.text, 'attempt', file);
+      ts.forEachChild(node, check);
+    }
+    check(ts.createSourceFile(file, source, ts.ScriptTarget.Latest));
+  }
+});
 
 // Keep workers alive across ticks and restarts. Only the scheduler clock advances.
 function fixture(t, names = []) {
@@ -35,11 +50,14 @@ function fixture(t, names = []) {
     getHackingLevel: () => 100,
     fileExists: () => true,
     read: () => '',
-    getScriptRam: () => 2,
+    getScriptRam: (file) => (file === 'dynamic-hack-scheduler.js' ? 11.25 : 2),
+    getFunctionRamCost: (name) => {
+      assert.equal(name, 'spawn');
+      return 2;
+    },
     getHackTime: () => 1000,
     getGrowTime: () => 3200,
     getWeakenTime: () => 4000,
-    hackAnalyzeThreads: () => 1,
     hackAnalyze: () => 0.1,
     growthAnalyze: () => 2,
     exec(filename, host, threads, ...args) {
@@ -47,6 +65,8 @@ function fixture(t, names = []) {
       return pid;
     },
     kill: t.mock.fn((id) => jobs.delete(id)),
+    toast: t.mock.fn(),
+    tprint: t.mock.fn(),
     isRunning: (id) => jobs.has(id),
     disableLog: (name) => assert.equal(name, 'ALL'),
     clearPort() {},
@@ -79,12 +99,33 @@ function fixture(t, names = []) {
   return { ns, run, targets, home, jobs, frames, snapshots, tail, kill: ns.kill };
 }
 
+// Unlike the dashboard-only fixture, each worker consumes RAM and exec can fail.
+function previewFixture(t, scannerRam, names = []) {
+  const simulation = fixture(t, names);
+  const { ns, home } = simulation;
+  home.maxRam = 100;
+  ns.fileExists = (file) => !file.startsWith('contract-preview');
+  ns.hasRootAccess = () => true;
+  ns.getScriptRam = (file) => (file === scanner ? scannerRam : file === 'share.js' ? 4 : 2);
+  const getServer = ns.getServer;
+  ns.getServer = (host) => ({
+    ...getServer(host),
+    ramUsed: ns.ps(host).reduce((ram, job) => ram + job.threads * ns.getScriptRam(job.filename), 0),
+  });
+  const exec = ns.exec;
+  ns.exec = t.mock.fn((file, host, threads, ...args) => {
+    const { maxRam, ramUsed } = ns.getServer(host);
+    if (threads * ns.getScriptRam(file) > maxRam - ramUsed) return 0;
+    return exec(file, host, threads, ...args);
+  });
+  return simulation;
+}
+
 test('scheduler launches only a compact contract preview every ten minutes', async (t) => {
   const { ns, run, tail } = fixture(t);
   const start = Date.now();
   const launches = [];
   ns.exec = (...args) => launches.push([Date.now() - start, ...args]);
-  ns.tprint = ns.toast = t.mock.fn();
   await run([0, 599_999, 600_000, 600_250, 1_199_999, 1_200_000, 3_100_000, 3_100_250, 3_600_000], ['--event-only']);
   assert.deepEqual(launches, [
     [600_000, 'contract-solvers.js', 'home', 1, '--preview'],
@@ -92,14 +133,165 @@ test('scheduler launches only a compact contract preview every ten minutes', asy
     [3_100_000, 'contract-solvers.js', 'home', 1, '--preview'],
   ]);
   assert.equal(ns.tprint.mock.callCount(), 0);
+  assert.equal(ns.toast.mock.callCount(), 0);
   assert.deepEqual(tail, []);
+});
+
+for (const ready of [0, 1]) {
+  test(`scheduled preview with ${ready} ready shows one toast and prints only a positive count`, async (t) => {
+    const { ns, run } = fixture(t);
+    const submit = t.mock.fn();
+    const contract = { type: 'Subarray with Maximum Sum', data: [42], numTriesRemaining: () => ready, submit };
+    ns.ls = () => ['candidate.cct'];
+    ns.codingcontract = { getContract: () => contract };
+    const previews = [];
+    ns.exec = (file, host, threads, ...args) => {
+      assert.equal(file, scanner);
+      return previews.push(runScanner({ ...ns, args }));
+    };
+    await run([0, 600_000]);
+    await Promise.all(previews);
+    assert.equal(previews.length, 1);
+    assert.equal(submit.mock.callCount(), 0);
+    assert.equal(ns.toast.mock.callCount(), 1);
+    assert.ok(ns.toast.mock.calls[0].arguments[0].includes(`1 found | ${ready} ready`));
+    assert.deepEqual(
+      ns.tprint.mock.calls.map((call) => call.arguments),
+      ready ? [['1 solvable contract.']] : [],
+    );
+  });
+}
+
+// With 10 GB protected, the two workers hold 32 GB and 38 GB. Only the larger one can clear 58 GB alone.
+for (const [cost, kills] of [
+  [19, 0],
+  [20, 0],
+  [21, 1],
+  [58, 1],
+  [90, 2],
+]) {
+  test(`a ${cost} GB preview with 20 GB free reclaims only necessary home overflow`, async (t) => {
+    const { ns, run, jobs, snapshots } = previewFixture(t, cost);
+    const protectedPids = [
+      ns.exec('share.js', 'home', 1),
+      ns.exec('grow.js', 'home', 1, 'joesguns'),
+      ns.exec('grow.js', 'home', 1, 'food', false, 0, 'prep-grow-food'),
+      ns.exec('grow.js', 'home', 1, 'food', false, 0, 'batch-food'),
+    ];
+    await run([0, 599_999, 600_000, 600_250], ['--xp', '--share'], () => {
+      if (snapshots.length === 2) {
+        assert.equal(ns.getServer('home').ramUsed, 80);
+        assert.equal(ns.kill.mock.callCount(), 0);
+      }
+    });
+    const launches = ns.exec.mock.calls.filter((call) => call.arguments[0] === scanner);
+    assert.deepEqual(
+      launches.map((call) => call.arguments),
+      [[scanner, 'home', 1, '--preview']],
+    );
+    assert.ok(launches[0].result > 0, 'scanner must fit when exec runs');
+    assert.equal(ns.kill.mock.callCount(), kills);
+    assert.ok(protectedPids.every((pid) => jobs.has(pid)));
+    assert.equal(ns.toast.mock.callCount(), 0);
+    assert.equal(ns.tprint.mock.callCount(), 0);
+  });
+}
+
+test('a 32 GiB home with the scheduler, Hacknet and progress bar fits the smaller preview', async (t) => {
+  const { ns, run, jobs, home, snapshots } = previewFixture(t, 17);
+  home.maxRam = 32;
+  const costs = {
+    'dynamic-hack-scheduler.js': 9.25,
+    'hacknet-automator.js': 7.1,
+    'bitnode-progress.js': 3.45,
+    'contract-preview.js': 9,
+    'contract-preview-check.js': 8.6,
+    [scanner]: 17,
+    'grow.js': 1.75,
+  };
+  ns.getScriptRam = (file) => costs[file];
+  ns.fileExists = () => true;
+  const owner = ns.exec('dynamic-hack-scheduler.js', 'home', 1, version, '--xp');
+  ns.pid = owner;
+  const hacknet = ns.exec('hacknet-automator.js', 'home', 1);
+  const progress = ns.exec('bitnode-progress.js', 'home', 1);
+  await run([0, 600_000, 600_250], ['--xp'], () => {
+    if (snapshots.length === 2) {
+      const preview = ns.ps('home').find((job) => job.filename === 'contract-preview.js');
+      assert.deepEqual(preview?.args, ['--preview']);
+      assert.equal(ns.getServer('home').ramUsed, 28.8);
+      jobs.delete(preview.pid);
+    }
+  });
+  assert.deepEqual(
+    snapshots.map((s) => s.dashboard.xpThreads),
+    [3, 0, 3],
+  );
+  assert.ok([owner, hacknet, progress].every((id) => jobs.has(id)));
+  assert.equal(ns.toast.mock.callCount(), 0);
+  assert.equal(ns.tprint.mock.callCount(), 0);
+});
+
+test('a 32 GB home makes room only for batches that would overlap the 17 GB preview', async (t) => {
+  const { ns, run, jobs, home, snapshots } = previewFixture(t, 17, ['food']);
+  home.maxRam = 32;
+  const owner = ns.exec('owner.js', 'home', 5);
+  // With 10 GB in use, a 10 GB batch fits under the normal cap but would block the preview.
+  await run([0, 599_000, 600_000, 600_250], [], (snapshot) => {
+    if (snapshots.length === 1) {
+      assert.equal(snapshot.batches.length, 1);
+      for (const op of snapshot.batches[0].operations) jobs.delete(op.pid);
+    }
+    if (snapshots.length === 2) assert.equal(snapshot.batches.length, 0);
+    if (snapshots.length === 3) {
+      const scan = ns.ps('home').find((job) => job.filename === scanner);
+      assert.ok(scan);
+      jobs.delete(scan.pid);
+    }
+  });
+  assert.equal(snapshots.at(-1).batches.length, 1);
+  assert.ok(jobs.has(owner));
+  assert.equal(ns.kill.mock.callCount(), 0);
+  assert.equal(ns.toast.mock.callCount(), 0);
+});
+
+test('a temporary RAM shortage clears before the next refill without a warning', async (t) => {
+  const { ns, run, jobs, snapshots } = previewFixture(t, 25);
+  const manual = ns.exec('share.js', 'home', 20);
+  await run([0, 600_000, 600_250, 605_000], ['--xp'], () => {
+    if (snapshots.length === 2) jobs.delete(manual);
+  });
+  const launches = ns.exec.mock.calls.filter((call) => call.arguments[0] === scanner);
+  assert.equal(launches.length, 1);
+  assert.ok(launches[0].result > 0);
+  assert.equal(ns.kill.mock.callCount(), 0);
+  assert.equal(ns.toast.mock.callCount(), 0);
+  assert.equal(ns.tprint.mock.callCount(), 0);
+});
+
+test('persistent RAM shortage warns once without killing overflow that cannot make the preview fit', async (t) => {
+  const { ns, run, jobs, snapshots } = previewFixture(t, 25);
+  const manual = ns.exec('share.js', 'home', 19);
+  const ticks = [0, 600_000, 600_250, 604_999, 605_000, 605_250, 610_000];
+  await run(ticks, ['--xp'], () => {
+    if (snapshots.length === 4) assert.equal(ns.toast.mock.callCount(), 0);
+  });
+  assert.equal(snapshots.length, ticks.length);
+  assert.ok(snapshots.every((s) => s.dashboard.xpThreads === 2));
+  assert.ok(jobs.has(manual));
+  assert.equal(ns.kill.mock.callCount(), 0);
+  assert.equal(ns.toast.mock.callCount(), 1);
+  const [message, variant] = ns.toast.mock.calls[0].arguments;
+  assert.match(message, /preview.*RAM/i);
+  assert.equal(variant, 'warning');
+  assert.equal(ns.tprint.mock.callCount(), 0);
+  assert.ok(ns.exec.mock.calls.every((call) => call.arguments[0] !== scanner));
 });
 
 test('busy, missing and failed previews wait a full interval without interrupting tracking', async (t) => {
   const { ns, run, jobs, snapshots } = fixture(t);
   const start = Date.now();
   const elapsed = () => Date.now() - start;
-  const scanner = 'contract-solvers.js';
   jobs.set(99, { filename: scanner, args: [], pid: 99 });
   ns.fileExists = (file, host) => !(file === scanner && host === 'home' && elapsed() === 1_200_000);
   const attempts = [];
@@ -115,6 +307,22 @@ test('busy, missing and failed previews wait a full interval without interruptin
   });
   assert.deepEqual(attempts, [1_800_000, 2_400_000, 3_000_000]);
   assert.equal(snapshots.length, ticks.length);
+  assert.equal(ns.toast.mock.callCount(), 3);
+  assert.ok(ns.toast.mock.calls.every((call) => call.arguments[1] === 'warning'));
+  assert.equal(ns.tprint.mock.callCount(), 0);
+});
+
+test('event-only mode warns once and keeps launch error details in the log', async (t) => {
+  const { ns, run, tail } = fixture(t);
+  ns.exec = () => {
+    throw new Error('test failure');
+  };
+  await run([0, 600_000, 600_250], ['--event-only']);
+  assert.equal(ns.toast.mock.callCount(), 1);
+  assert.doesNotMatch(ns.toast.mock.calls[0].arguments[0], /test failure/);
+  assert.equal(tail.length, 1);
+  assert.match(tail[0], /test failure/);
+  assert.equal(ns.tprint.mock.callCount(), 0);
 });
 
 test('relaunch changes port and modes while recovering both prep and batch workers', async (t) => {
@@ -134,8 +342,10 @@ test('relaunch changes port and modes while recovering both prep and batch worke
   await main({ ...ns, pid: 1000, args, spawn });
   assert.equal(spawn.mock.callCount(), 1);
   assert.ok(jobs.has(old.pid));
-  const [filename, , ...tagged] = spawn.mock.calls[0].arguments;
+  const [filename, launchOptions, ...tagged] = spawn.mock.calls[0].arguments;
   assert.equal(filename, old.filename);
+  assert.deepEqual(launchOptions, { threads: 1, spawnDelay: 0, ramOverride: 9.25 });
+  assert.deepEqual(tagged, [...args, version]);
   const stop = new Error('replacement tick');
   const replacement = {
     ...ns,
@@ -173,6 +383,20 @@ test('relaunch changes port and modes while recovering both prep and batch worke
   assert.equal(frames.length, 2);
   assert.equal(snapshots.length, 2);
   assert.deepEqual([...jobs.keys()].sort(), active.sort());
+});
+
+test('batch sizing shares one hack fraction between thread count and recovery', async (t) => {
+  const { ns, run, jobs } = fixture(t, ['food']);
+  ns.hackAnalyze = () => 0.025;
+  ns.growthAnalyze = (host, multiplier) => {
+    assert.equal(host, 'food');
+    assert.equal(multiplier, 100 / 93);
+    return 2;
+  };
+  await run(1);
+  const hacks = [...jobs.values()].filter((job) => job.filename === 'hack.js');
+  assert.equal(hacks.length, 6);
+  assert.ok(hacks.every((job) => job.threads === 3));
 });
 
 test('equivalent, malformed and unavailable settings leave the current owner intact', async (t) => {

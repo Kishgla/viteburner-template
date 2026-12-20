@@ -43,7 +43,7 @@ function game(files = {}) {
       },
     },
     tprint: (message) => output.push(message),
-    toast: (message, variant) => toasts.push({ message, variant }),
+    toast: (message, variant, duration) => toasts.push({ message, variant, duration }),
     alert: (message) => alerts.push(message),
   };
   return { ns, scans, lists, reads, attempts, output, toasts, alerts };
@@ -196,21 +196,51 @@ function waysContract(data) {
   return { ...known(data, 'ways reward'), type: waysType, description: 'Count the sums.' };
 }
 
-test('compact preview reports 88 contracts in one toast and one line with no attempts', async () => {
+test('compact preview summarizes all 88 contracts in a toast and prints only the solvable count', async () => {
   const files = Object.fromEntries(Array.from({ length: 87 }, (_, i) => [`unknown-${i}.cct`, unknown]));
   const mock = game({ home: files, beta: { 'ready.cct': known([42]) } });
   mock.ns.args = ['--preview'];
   await contracts.main(mock.ns);
   assert.equal(mock.reads.length, 88);
   assert.deepEqual(mock.attempts, []);
-  assert.equal(mock.output.length, 1);
-  assert.equal(mock.toasts.length, 1);
-  assert.equal(mock.toasts[0].message, mock.output[0]);
-  assert.match(mock.output[0], /88 found.*1 ready.*87 unresolved/);
-  assert.doesNotMatch(mock.output[0], /[\r\n]|\.cct|Input:|Candidate:/);
+  assert.deepEqual(mock.output, ['1 solvable contract.']);
+  assert.deepEqual(mock.toasts, [
+    {
+      message: 'Contract preview | 88 found | 1 ready | 87 unresolved | 0 host errors',
+      variant: 'info',
+      duration: 6000,
+    },
+  ]);
 });
 
-test('compact preview also notifies once on empty and incomplete scans', async () => {
+test('compact preview counts multiple prepared answers even when a host fails', async () => {
+  const mock = game({ home: { 'first.cct': known([0]), 'second.cct': known([42]) } });
+  mock.ns.args = ['--preview'];
+  mock.ns.scan = () => {
+    throw new Error('unreachable');
+  };
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.attempts, []);
+  assert.deepEqual(mock.output, ['2 solvable contracts.']);
+  assert.equal(mock.toasts.length, 1);
+  assert.equal(mock.toasts[0].variant, 'warning');
+  assert.match(mock.toasts[0].message, /2 found.*2 ready.*0 unresolved.*1 host error/);
+});
+
+test('compact preview stays silent in the terminal for unsupported, invalid, exhausted or unreadable contracts', async () => {
+  const exhausted = { ...known([42]), numTriesRemaining: () => 0 };
+  for (const contract of [unknown, known(null), exhausted, new Error('gone')]) {
+    const mock = game({ home: { 'unresolved.cct': contract } });
+    mock.ns.args = ['--preview'];
+    await contracts.main(mock.ns);
+    assert.deepEqual(mock.attempts, []);
+    assert.deepEqual(mock.output, []);
+    assert.equal(mock.toasts.length, 1);
+    assert.match(mock.toasts[0].message, /1 found.*0 ready.*1 unresolved.*0 host errors/);
+  }
+});
+
+test('compact preview sends only a toast on empty scans, including incomplete ones', async () => {
   for (const incomplete of [false, true]) {
     const mock = game();
     mock.ns.args = ['--preview'];
@@ -220,10 +250,11 @@ test('compact preview also notifies once on empty and incomplete scans', async (
       };
     await contracts.main(mock.ns);
     assert.deepEqual(mock.attempts, []);
-    assert.equal(mock.output.length, 1);
-    assert.deepEqual(mock.toasts, [{ message: mock.output[0], variant: incomplete ? 'warning' : 'info' }]);
-    assert.match(mock.output[0], /0 found.*0 ready.*0 unresolved/);
-    assert.ok(mock.output[0].includes(incomplete ? '1 host error' : '0 host errors'));
+    assert.deepEqual(mock.output, []);
+    assert.equal(mock.toasts.length, 1);
+    assert.equal(mock.toasts[0].variant, incomplete ? 'warning' : 'info');
+    assert.match(mock.toasts[0].message, /0 found.*0 ready.*0 unresolved/);
+    assert.ok(mock.toasts[0].message.includes(incomplete ? '1 host error' : '0 host errors'));
   }
 });
 

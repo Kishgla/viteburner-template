@@ -11,8 +11,11 @@
  * that recovers live prep and batch workers. Reopen the tail on the new PID.
  * The previous port retains its last snapshot and stops receiving updates.
  *
- * Every ten minutes the owner runs contract-solvers.js --preview on home.
- * This spends no tries. A busy or unavailable scanner skips that interval.
+ * Every ten minutes the owner runs a read-only contract preview on home.
+ * This spends no tries. A busy scanner skips that interval. Short jobs due
+ * to land during a preview leave room on home. A preview can reclaim tagged
+ * home XP and share jobs and wait up to five seconds for free RAM.
+ * A failed launch or persistent RAM shortage triggers a warning toast.
  *
  * The tail window displays a fixed-width dashboard every two seconds with each
  * target's state, pipeline depth, active prep kind, and next landing time. Target
@@ -60,6 +63,7 @@ import {
   countAvailablePortOpeners,
   runAvailablePortOpeners,
 } from './helpers.js';
+import { PREVIEW_FILES, previewPlan } from './contract-preview-plan.js';
 
 /*******************************************************************************\
 |* Stock Influence Integration                                                 *|
@@ -107,9 +111,9 @@ const WEAKEN = 'weaken.js';
 const GROW = 'grow.js';
 const HACK = 'hack.js';
 // Increment whenever a deployed scheduler must replace an already-running copy.
-export const SINGLETON_VERSION = 11;
-const CONTRACT_SCANNER = 'contract-solvers.js';
+export const SINGLETON_VERSION = 13;
 const CONTRACT_PREVIEW_INTERVAL = 600_000;
+const CONTRACT_PREVIEW_GRACE = 5_000;
 const VERSION_ARG = '--scheduler-version=';
 const EXEC_FAILURE_ARG = '--test-fail-exec-after=';
 const STATUS_INTERVAL_ARG = '--status-interval=';
@@ -186,8 +190,9 @@ function claimSchedulerSingleton(ns, options) {
   }
 
   if (currentVersion === 0) {
-    // Keep the owner running even if the replacement cannot start.
-    ns.spawn(scriptName, { threads: 1, spawnDelay: 0 }, ...ns.args, `${VERSION_ARG}${SINGLETON_VERSION}`);
+    // Only this untagged launcher calls spawn. The tagged owner never needs its RAM.
+    const ramOverride = ns.getScriptRam(scriptName) - ns.getFunctionRamCost('spawn');
+    ns.spawn(scriptName, { threads: 1, spawnDelay: 0, ramOverride }, ...ns.args, `${VERSION_ARG}${SINGLETON_VERSION}`);
     return false;
   }
 
@@ -207,19 +212,61 @@ function claimSchedulerSingleton(ns, options) {
   };
 }
 
-/**
+/** The scanner can use all free home RAM, including the reserve kept for non-worker scripts.
+ * @param {NS} ns
+ * @param {ReturnType<NS['ps']>} processes
+ * @param {number} required
+ */
+function makePreviewRoom(ns, processes, required) {
+  const { maxRam, ramUsed } = ns.getServer('home');
+  let free = maxRam - ramUsed;
+  if (free >= required) return free;
+
+  // Stop as few workers as possible, and none if even all of them couldn't free enough.
+  const overflow = processes
+    .filter(overflowMode)
+    .map(({ pid, filename, threads }) => ({ pid, ram: threads * ns.getScriptRam(filename, 'home') }))
+    .sort((a, b) => b.ram - a.ram);
+  let reclaimable = overflow.reduce((sum, worker) => sum + worker.ram, 0);
+  for (const { pid, ram } of overflow) {
+    if (free >= required || free + reclaimable < required) break;
+    ns.kill(pid);
+    reclaimable -= ram;
+    free = maxRam - ns.getServer('home').ramUsed;
+  }
+  return free;
+}
+
+/** Returns false only while waiting for RAM. Never retry an exec within the same interval.
  * @param {NS} ns
  * @param {boolean} eventOnly
+ * @param {boolean} canWait
  */
-function launchContractPreview(ns, eventOnly) {
+function launchContractPreview(ns, eventOnly, canWait) {
+  let reason = 'launch failed';
+  let detail = '';
   try {
-    if (!ns.fileExists(CONTRACT_SCANNER, 'home')) return;
-    if (ns.ps('home').some((process) => process.filename === CONTRACT_SCANNER)) return;
-    const pid = ns.exec(CONTRACT_SCANNER, 'home', 1, '--preview');
-    if (!pid && eventOnly) ns.print('WARN: could not launch contract preview on home.');
+    const processes = ns.ps('home');
+    if (processes.some((process) => PREVIEW_FILES.includes(process.filename))) return true;
+    const { file, ram: required } = previewPlan(ns);
+    if (!required) {
+      reason = 'scanner unavailable';
+    } else {
+      const free = makePreviewRoom(ns, processes, required);
+      if (free < required) {
+        if (canWait) return false;
+        reason = `insufficient RAM (${free.toFixed(2)} GiB free, ${required.toFixed(2)} GiB needed)`;
+      } else if (ns.exec(file, 'home', 1, '--preview')) {
+        return true;
+      }
+    }
   } catch (error) {
-    if (eventOnly) ns.print(`WARN: contract preview skipped: ${error}`);
+    detail = ` ${error}`;
   }
+  const message = `Contract preview skipped on home: ${reason}.`;
+  ns.toast(message, 'warning', 5_000);
+  if (eventOnly) ns.print(`WARN: ${message}${detail}`);
+  return true;
 }
 
 function times(ns, target) {
@@ -250,16 +297,34 @@ function ensureScripts(ns, host) {
   return true;
 }
 
-function freeRam(ns, host) {
+/**
+ * @param {NS} ns
+ * @param {string} host
+ * @param {number} [reserve] Space needed on home for a scheduled preview.
+ */
+function freeRam(ns, host, reserve = 0) {
   const s = ns.getServer(host);
-  const cap = host === 'home' ? s.maxRam * HOME_RAM_FRACTION : s.maxRam;
+  const cap = host === 'home' ? Math.min(s.maxRam * HOME_RAM_FRACTION, s.maxRam - reserve) : s.maxRam;
   return Math.max(0, cap - s.ramUsed);
 }
 
-/** Reserve worker RAM for every operation before any part of a batch is launched. */
+/** Reserve worker RAM for every operation before any part of a batch is launched.
+ * @param {NS} ns
+ * @param {{name: string, data: {maxRam: number, ramUsed: number}, previewAt?: number}[]} workers
+ * @param {{phase: string, file: string, threads: number, actionTime: number, end: number}[]} operationSpecs
+ */
 function planBatchDispatch(ns, workers, operationSpecs) {
   const sortedWorkers = sortWorkers(workers);
-  const remainingRam = new Map(sortedWorkers.map((worker) => [worker.name, freeRam(ns, worker.name)]));
+  const remainingRam = new Map();
+  const lastLanding = Math.max(...operationSpecs.map((spec) => spec.end));
+  // Only hold space for work that would still be running at preview time.
+  // A job longer than an entire interval can never avoid the overlap, so let it run.
+  const canFinishBetweenScans = lastLanding - Date.now() < CONTRACT_PREVIEW_INTERVAL;
+  for (const worker of sortedWorkers) {
+    const overlaps = worker.name === 'home' && canFinishBetweenScans && lastLanding >= worker.previewAt;
+    const reserve = overlaps ? previewPlan(ns).ram : 0;
+    remainingRam.set(worker.name, freeRam(ns, worker.name, reserve < worker.data.maxRam ? reserve : 0));
+  }
   const allocations = [];
 
   for (const spec of operationSpecs) {
@@ -652,11 +717,12 @@ function calcBatch(ns, target, stealFrac = STEAL_FRAC) {
 
   // Hack
   const stealAmt = Math.max(1, Math.floor(cur * Math.min(0.99, Math.max(0.001, stealFrac))));
-  let hackT = Math.floor(ns.hackAnalyzeThreads(name, stealAmt));
+  // Use the same per-thread fraction for sizing and recovery instead of paying for two analysis APIs.
+  const hackPct = ns.hackAnalyze(name);
+  let hackT = Math.floor(stealAmt / (cur * hackPct));
   if (!isFinite(hackT) || hackT < 1) hackT = 1;
 
   // Estimate post-hack money
-  const hackPct = ns.hackAnalyze(name); // fraction per thread of CURRENT money
   const afterHack = Math.max(1, cur - Math.floor(cur * hackPct * hackT));
 
   // Grow back to max from post-hack
@@ -781,7 +847,13 @@ function scheduleBatch(ns, targetName, workers, stealFrac, latestEnd, batchId) {
     return {
       status: 'failed',
       batch: null,
-      attempt: { id: batchId, target: targetName, status: 'failed', reason: 'insufficient-ram', missing: plan.missing },
+      dispatch: {
+        id: batchId,
+        target: targetName,
+        status: 'failed',
+        reason: 'insufficient-ram',
+        missing: plan.missing,
+      },
     };
   }
 
@@ -807,7 +879,7 @@ function scheduleBatch(ns, targetName, workers, stealFrac, latestEnd, batchId) {
   return {
     status: launch.status,
     batch,
-    attempt: {
+    dispatch: {
       id: batchId,
       target: targetName,
       status: launch.status,
@@ -849,7 +921,7 @@ function fillPipeline(
   for (let i = 0; i < openSlots; i++) {
     const batchId = createJobId(ns, 'batch', targetName);
     const result = scheduleBatch(ns, targetName, workers, stealFrac, latestEnd, batchId);
-    recordAttempt(dispatchAttempts, result.attempt, operationalState);
+    recordAttempt(dispatchAttempts, result.dispatch, operationalState);
     if (result.batch) trackedBatches.set(batchId, result.batch);
     if (result.status !== 'complete') break;
     scheduled++;
@@ -859,8 +931,9 @@ function fillPipeline(
   return scheduled;
 }
 
-function recordAttempt(dispatchAttempts, attempt, operationalState) {
-  const recorded = { ...attempt, timestamp: Date.now() };
+// The bare name "attempt" incurs the 10 GiB codingcontract.attempt charge in the game's RAM analyzer.
+function recordAttempt(dispatchAttempts, dispatch, operationalState) {
+  const recorded = { ...dispatch, timestamp: Date.now() };
   dispatchAttempts.push(recorded);
   if (dispatchAttempts.length > 50) dispatchAttempts.shift();
   if (recorded.status !== 'complete') operationalState.latestFailure = recorded;
@@ -965,6 +1038,13 @@ export async function main(ns) {
   let initialRecoveryPass = true;
 
   while (true) {
+    // Check before new allocations. A brief RAM shortage can clear on a normal scheduler tick.
+    const now = Date.now();
+    if (now >= nextContractPreviewAt) {
+      const canWait = now - nextContractPreviewAt < CONTRACT_PREVIEW_GRACE;
+      if (launchContractPreview(ns, eventOnly, canWait)) nextContractPreviewAt = now + CONTRACT_PREVIEW_INTERVAL;
+    }
+
     // Discover everything and root if possible
     const serverNames = getAllServerNames(ns, false);
     const serverObjects = getServerObjects(ns, serverNames, SECURITY_BUFFER, FUNDING_THRESHOLD);
@@ -977,6 +1057,7 @@ export async function main(ns) {
     // Workers = all rooted servers with RAM
     const workers = serverObjects.filter((s) => s.data.hasAdminRights && s.data.maxRam > 0);
     for (const w of workers) {
+      if (w.name === 'home') w.previewAt = nextContractPreviewAt;
       ensureScripts(ns, w.name);
     }
     reconcileBatches(ns, trackedBatches, workers);
@@ -1103,13 +1184,6 @@ export async function main(ns) {
     if (!eventOnly && Date.now() - lastStatusAt >= interval) {
       renderStatus(ns, targetStatuses, trackedBatches, trackedPreps, operationalState.latestFailure, overflow);
       lastStatusAt = Date.now();
-    }
-
-    const now = Date.now();
-    if (now >= nextContractPreviewAt) {
-      // Missed and failed previews wait a full interval, even after a long pause.
-      nextContractPreviewAt = now + CONTRACT_PREVIEW_INTERVAL;
-      launchContractPreview(ns, eventOnly);
     }
 
     await ns.sleep(250); // tight loop; we’re using delays for timing
