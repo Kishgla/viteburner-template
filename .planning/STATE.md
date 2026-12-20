@@ -4,10 +4,10 @@ current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
 stopped_at: Compact previews and scheduler version 11 passed local tests. Live verification remains with the player.
-last_updated: "2026-12-20T06:46:20.763Z"
+last_updated: "2026-12-20T09:41:41.363Z"
 last_activity: 2026-12-19
 last_activity_desc: Completed quick task 261219-ven, schedule compact contract previews and group unresolved types.
-state_head: 28513f8ab70882d573d3aa91c163e4d31c5308e1
+state_head: f3f9ed3fc6f52b3365b802421476a0c110f6aa36
 progress:
   total_phases: 2
   completed_phases: 0
@@ -87,6 +87,7 @@ The player traced three combinations for 12 and explained the coin ordering rule
 | 261219-uex | Submit tested contract answers by default | 2026-12-19 | 8e665c9 | [261219-uex-auto-submit-tested-contract-answers](./quick/261219-uex-auto-submit-tested-contract-answers/) |
 | 261219-upu | Scan all hosts and report unsolved contracts | 2026-12-19 | db87c0f | [261219-upu-scan-all-hosts-and-report-unsolved-contr](./quick/261219-upu-scan-all-hosts-and-report-unsolved-contr/) |
 | 261219-ven | Schedule compact contract previews and group unresolved types | 2026-12-19 | 28513f8 | [261219-ven-schedule-compact-contract-previews](./quick/261219-ven-schedule-compact-contract-previews/) |
+| 9 | Show every contract reward without a cap and keep unresolved contracts grouped | 2026-12-20 | f3f9ed3 | — |
 
 ## Deferred Items
 
