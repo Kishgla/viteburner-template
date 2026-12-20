@@ -15,11 +15,15 @@ npm run dev
 
 In bitburner, select "Options > Remote API", enter the port of viteburner displays (default: `12525`) and click "Connect".
 
+## Dynamic hack scheduler
+
+After syncing all the scripts, relaunch with your usual arguments to load scheduler v14. The default is `run dynamic-hack-scheduler.js --xp`. Include your tracking port and other flags if you use them. If two schedulers cannot fit during the upgrade, use `ps` to find the old scheduler and `kill <PID>` to stop only that process. Then start the updated scheduler. The new owner recovers running batches and prep jobs. `run automate.js` skips a scheduler that is already running.
+
+With `--xp`, the scheduler waits until you have root access to `joesguns` and meet its current hacking level requirement. It then uses spare RAM for XP automatically. If you lose eligibility, it stops its own XP jobs. With `--share` enabled, sharing can use all spare RAM while XP waits.
+
 ## Coding contracts
 
 The active hack scheduler requests a read-only preview on home after ten minutes and every ten minutes thereafter. One six-second toast shows the counts found, ready and unresolved, plus host errors. The terminal stays quiet unless a tested answer is ready. A positive count such as `INFO: 2 solvable contracts.` also triggers the Matrix background's info flash. An active scan skips that interval.
-
-After syncing all the scripts, relaunch with your usual arguments to load scheduler v13. The default is `run dynamic-hack-scheduler.js --xp`. Include your tracking port and other flags if you use them. If two schedulers cannot fit during the upgrade, use `ps` to find the old scheduler and `kill <PID>` to stop only that process. Then start the updated scheduler. The new owner recovers running batches and prep jobs. `run automate.js` skips a scheduler that is already running.
 
 On a small home server the scheduler uses `contract-preview.js` to find candidate types. It then replaces that process with `contract-preview-check.js` to check tries, inputs and answers. Their estimated peak is 9 GiB. The scheduler checks the installed files' RAM costs and falls back to the full read-only scanner if the pair is unavailable or would cost more. Use `mem dynamic-hack-scheduler.js` to check startup cost. The running owner releases the launcher's `spawn` cost.
 

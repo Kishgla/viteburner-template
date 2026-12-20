@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
-stopped_at: The darknet startup checks passed locally. In-game confirmation is pending.
-last_updated: "2026-12-20T13:06:23.927Z"
+stopped_at: Scheduler v14 passed local XP eligibility tests. In-game confirmation is pending.
+last_updated: "2026-12-20T13:54:00.000Z"
 last_activity: 2026-12-20
-last_activity_desc: Prefixed positive contract preview counts with INFO for the Matrix background.
-state_head: 10c58ce11cd98e656e13ce467ed0145df104e5a0
+last_activity_desc: Gated scheduler XP jobs on the current joesguns hacking requirement.
+state_head: 1dd6a074e06f585709742aad1879462e5d79a4ee
 progress:
   total_phases: 2
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-20 — Added the `INFO:` prefix to positive contract preview counts for the Matrix background.
+Last activity: 2026-12-20 — Scheduler v14 waits for the hacking level required by `joesguns` before allocating spare RAM to XP.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -61,7 +61,8 @@ See the key decisions in PROJECT.md.
 - Ask me to explain my approach and trace a concrete example before we implement it together. If I get stuck, offer a small hint or counterexample and wait for me to try again. Keep solutions out of plans and test helpers.
 - I authorized default submission for all tested solvers, including new ones. This supersedes Phase 2's original manual submission step. I can submit manually before starting a scan and I confirm live acceptance.
 - `run contract-solvers.js` checks each exact game type before its first attempt and tries each eligible contract once per scan. Network scans continue after errors. Normal output groups unresolved files by type with a count and one example location per type.
-- Scheduler v13 requests a read-only preview on home every ten minutes. It selects the smaller installed scanner, shows one toast and prints a solvable count only when positive. `automate.js` preserves space for it at startup. Use `run contract-solvers.js --preview --details` to see prompts, candidate answers and tries. Append a host and filename to inspect one example.
+- The scheduler requests a read-only preview on home every ten minutes. It selects the smaller installed scanner, shows one toast and prints a solvable count only when positive. `automate.js` preserves space for it at startup. Use `run contract-solvers.js --preview --details` to see prompts, candidate answers and tries. Append a host and filename to inspect one example.
+- Scheduler v14 keeps `--xp` configured while waiting for root access and the current hacking requirement. Sharing can use all spare RAM during that wait.
 
 ### Pending Todos
 
@@ -77,7 +78,7 @@ The player traced three combinations for 12 and explained the coin ordering rule
 
 The player explained how the keyword repeats and the alphabet wraps after Z. They traced R with K yielding B and R with B yielding S at the start of the third keyword repetition. Bitburner accepted the syscore answer and eight other Vigenère answers, as confirmed by the player. The simulated targeted preview for `syscore / contract-e7uk9H.cct` kept all ten tries.
 
-Live confirmation of scheduler v13 RAM and notifications remains pending.
+Live confirmation of scheduler RAM, preview notifications, XP eligibility and the darknet startup checks remains pending.
 
 ### Quick Tasks Completed
 
@@ -106,6 +107,6 @@ Live confirmation of scheduler v13 RAM and notifications remains pending.
 
 ## Session Continuity
 
-Last session: 2026-12-20 04:50
-Stopped at: The darknet startup checks passed locally. In-game confirmation is pending.
+Last session: 2026-12-20 05:54
+Stopped at: Scheduler v14 passed local XP eligibility tests. In-game confirmation is pending.
 Resume file: None
