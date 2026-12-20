@@ -1,6 +1,6 @@
 /**
  * run contract-solvers.js submits tested graph, subarray and triangle answers once per contract.
- * Scan from home until the first unsupported contract or failure. A rejection costs one try.
+ * Stop at Total Ways to Sum II for a preview, an unsupported contract or a failure. A rejection costs one try.
  * run contract-solvers.js --preview prints the first candidate and remaining tries without submitting.
  * Use `node --watch tools/check-subarray.mjs` to test edits without spending tries.
  * @param {NS} ns
@@ -12,8 +12,10 @@ export async function main(ns) {
 const SUBARRAY = 'Subarray with Maximum Sum';
 const GRAPH = 'Proper 2-Coloring of a Graph';
 const TRIANGLE = 'Minimum Path Sum in a Triangle';
+const SUM_II = 'Total Ways to Sum II';
 
 /** @typedef {[number, [number, number][]]} GraphData */
+/** @typedef {[number, number[]]} SumData */
 
 /** The compact name is retained for callers of the original registry. */
 export const SOLVERS = Object.freeze({
@@ -21,6 +23,7 @@ export const SOLVERS = Object.freeze({
   SubarrayWithMaximumSum: subarrayWithMaximumSum,
   [GRAPH]: proper2ColoringOfAGraph,
   [TRIANGLE]: minimumPathSumInATriangle,
+  [SUM_II]: totalWaysToSumII,
 });
 
 /**
@@ -73,6 +76,16 @@ function isTriangleData(data) {
 }
 
 /**
+ * @param {unknown} data
+ * @returns {data is SumData}
+ */
+function isSumData(data) {
+  if (!Array.isArray(data) || data.length !== 2) return false;
+  const [target, coins] = data;
+  return Number.isSafeInteger(target) && target >= 0 && isSubarrayData(coins) && coins.every((coin) => coin > 0);
+}
+
+/**
  * @param {GraphData} data
  * @param {(0 | 1)[]} answer
  */
@@ -86,7 +99,7 @@ function isColoring([vertices, edges], answer) {
 
 /**
  * @param {string} type
- * @param {number[] | GraphData | number[][]} data
+ * @param {number[] | GraphData | number[][] | SumData} data
  * @param {Pick<NS, 'print'>} [ns]
  */
 export async function solveContract(type, data, ns) {
@@ -94,6 +107,11 @@ export async function solveContract(type, data, ns) {
   try {
     if (type === GRAPH) return isGraphData(data) ? await SOLVERS[type](data) : null;
     if (type === TRIANGLE) return isTriangleData(data) ? await SOLVERS[type](data) : null;
+    if (type === SUM_II) {
+      if (!isSumData(data)) return null;
+      const answer = SOLVERS[type](data);
+      return Number.isSafeInteger(answer) && answer >= 0 ? answer : null;
+    }
     return isSubarrayData(data) ? await SOLVERS[type](data) : null;
   } catch (err) {
     ns?.print(`Error running solver for ${type}: ${err}`);
@@ -187,12 +205,13 @@ export async function scanContracts(
         const tries = contract.numTriesRemaining();
         details = describeContract(contract, tries);
         // Registration alone never grants permission to spend a try.
-        if (contract.type !== GRAPH && contract.type !== SUBARRAY && contract.type !== TRIANGLE) {
+        const canSubmit = contract.type === GRAPH || contract.type === SUBARRAY || contract.type === TRIANGLE;
+        if (!canSubmit && contract.type !== SUM_II) {
           ns.tprint(`No tested solver for ${location}\n${details}`);
           return;
         }
         if (!Number.isInteger(tries) || tries <= 0) throw new Error('No tries remaining.');
-        if (!checkedTypes.has(contract.type)) {
+        if (canSubmit && !checkedTypes.has(contract.type)) {
           if (contract.type === GRAPH) checkGraph(solveGraph);
           else if (contract.type === TRIANGLE) checkTriangle(solveTriangle);
           else verifySubarray(solve);
@@ -200,7 +219,10 @@ export async function scanContracts(
         }
         let answer;
         let reward;
-        if (contract.type === GRAPH) {
+        if (contract.type === SUM_II) {
+          answer = await solveContract(contract.type, contract.data, ns);
+          if (answer === null) throw new Error('Total Ways to Sum II solver failed. No attempt made.');
+        } else if (contract.type === GRAPH) {
           if (!isGraphData(contract.data)) throw new Error('Graph solver failed. Invalid input. No attempt made.');
           answer = solveGraph(contract.data);
           if (!Array.isArray(answer) || (answer.length !== 0 && !isColoring(contract.data, answer))) {
@@ -218,7 +240,7 @@ export async function scanContracts(
           if (!Number.isSafeInteger(answer)) throw new Error('Invalid solver answer. No attempt made.');
           if (!preview) reward = contract.submit(answer);
         }
-        if (preview) {
+        if (preview || !canSubmit) {
           ns.tprint(`Preview for manual submission at ${location}\n${details}\nCandidate: ${JSON.stringify(answer)}`);
           return;
         }
@@ -465,10 +487,32 @@ export function subarrayWithMaximumSum(array) {
  * 	@return
  */
 
-/** TotalWaysToSumII
- * 	@param
- * 	@return
+/**
+ * @param {SumData} data
+ * @returns {number} Distinct ways to reach the target with unlimited uses of each coin.
  */
+export function totalWaysToSumII([target, values]) {
+  const coins = [...new Set(values)].sort((a, b) => b - a);
+
+  /**
+   * @param {number} remaining
+   * @param {number} start Index of the largest coin still allowed.
+   * @returns {number}
+   */
+  function countWays(remaining, start) {
+    if (remaining === 0) return 1;
+
+    let ways = 0;
+    for (let i = start; i < coins.length; i++) {
+      const coin = coins[i];
+      // Passing i keeps this coin and all smaller ones available on this branch.
+      if (coin <= remaining) ways += countWays(remaining - coin, i);
+    }
+    return ways;
+  }
+
+  return countWays(target, 0);
+}
 
 /** UniquePathsInAGridI
  * 	@param
