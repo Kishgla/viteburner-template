@@ -1,6 +1,7 @@
 /**
- * run contract-solvers.js submits tested graph, subarray and triangle answers once per contract.
- * Stop at Total Ways to Sum II for a preview, an unsupported contract or a failure. A rejection costs one try.
+ * run contract-solvers.js submits each tested answer once per scan, including Total Ways to Sum II.
+ * Submit manually before running the scanner if desired. A rejection costs one try.
+ * The scan stops at the first unsupported contract or failure.
  * run contract-solvers.js --preview prints the first candidate and remaining tries without submitting.
  * Use `node --watch tools/check-subarray.mjs` to test edits without spending tries.
  * @param {NS} ns
@@ -86,6 +87,16 @@ function isSumData(data) {
 }
 
 /**
+ * @param {unknown} data
+ * @param {typeof totalWaysToSumII} solve
+ */
+function checkedSumAnswer(data, solve) {
+  if (!isSumData(data)) return null;
+  const answer = solve(data);
+  return Number.isSafeInteger(answer) && answer >= 0 ? answer : null;
+}
+
+/**
  * @param {GraphData} data
  * @param {(0 | 1)[]} answer
  */
@@ -107,11 +118,7 @@ export async function solveContract(type, data, ns) {
   try {
     if (type === GRAPH) return isGraphData(data) ? await SOLVERS[type](data) : null;
     if (type === TRIANGLE) return isTriangleData(data) ? await SOLVERS[type](data) : null;
-    if (type === SUM_II) {
-      if (!isSumData(data)) return null;
-      const answer = SOLVERS[type](data);
-      return Number.isSafeInteger(answer) && answer >= 0 ? answer : null;
-    }
+    if (type === SUM_II) return checkedSumAnswer(data, SOLVERS[type]);
     return isSubarrayData(data) ? await SOLVERS[type](data) : null;
   } catch (err) {
     ns?.print(`Error running solver for ${type}: ${err}`);
@@ -159,6 +166,13 @@ function checkTriangle(solve) {
   }
 }
 
+/** @param {typeof totalWaysToSumII} solve */
+function checkSumII(solve) {
+  if (solve([12, [3, 4, 5]]) !== 3 || solve([2, [3, 4, 5]]) !== 0) {
+    throw new Error('Total Ways to Sum II solver check failed. No attempt made.');
+  }
+}
+
 /** @param {typeof subarrayWithMaximumSum} solve */
 function verifySubarray(solve) {
   const checks = checkSubarray(solve);
@@ -177,12 +191,14 @@ function verifySubarray(solve) {
  * @param {typeof subarrayWithMaximumSum} [solve] Substitute a fixture for local scanner tests.
  * @param {typeof proper2ColoringOfAGraph} [solveGraph] Substitute a graph solver for local scanner tests.
  * @param {typeof minimumPathSumInATriangle} [solveTriangle] Substitute a triangle solver for local scanner tests.
+ * @param {typeof totalWaysToSumII} [solveSumII] Substitute a sum solver for local scanner tests.
  */
 export async function scanContracts(
   ns,
   solve = SOLVERS[SUBARRAY],
   solveGraph = SOLVERS[GRAPH],
   solveTriangle = SOLVERS[TRIANGLE],
+  solveSumII = SOLVERS[SUM_II],
 ) {
   const args = ns.args ?? [];
   const preview = args.length === 1 && args[0] === '--preview';
@@ -191,6 +207,13 @@ export async function scanContracts(
     return;
   }
   const hosts = new Set(['home']);
+  // Only exact game types with a runtime check can spend a try.
+  const checks = {
+    [SUBARRAY]: () => verifySubarray(solve),
+    [GRAPH]: () => checkGraph(solveGraph),
+    [TRIANGLE]: () => checkTriangle(solveTriangle),
+    [SUM_II]: () => checkSumII(solveSumII),
+  };
   const checkedTypes = new Set();
   let location = 'home';
   let details = '';
@@ -204,24 +227,21 @@ export async function scanContracts(
         const contract = ns.codingcontract.getContract(file, host);
         const tries = contract.numTriesRemaining();
         details = describeContract(contract, tries);
-        // Registration alone never grants permission to spend a try.
-        const canSubmit = contract.type === GRAPH || contract.type === SUBARRAY || contract.type === TRIANGLE;
-        if (!canSubmit && contract.type !== SUM_II) {
+        if (!hasSolver(contract.type) || !Object.hasOwn(checks, contract.type)) {
           ns.tprint(`No tested solver for ${location}\n${details}`);
           return;
         }
         if (!Number.isInteger(tries) || tries <= 0) throw new Error('No tries remaining.');
-        if (canSubmit && !checkedTypes.has(contract.type)) {
-          if (contract.type === GRAPH) checkGraph(solveGraph);
-          else if (contract.type === TRIANGLE) checkTriangle(solveTriangle);
-          else verifySubarray(solve);
+        if (!checkedTypes.has(contract.type)) {
+          checks[contract.type]();
           checkedTypes.add(contract.type);
         }
         let answer;
         let reward;
         if (contract.type === SUM_II) {
-          answer = await solveContract(contract.type, contract.data, ns);
-          if (answer === null) throw new Error('Total Ways to Sum II solver failed. No attempt made.');
+          answer = checkedSumAnswer(contract.data, solveSumII);
+          if (answer === null) throw new Error('Invalid Total Ways to Sum II input or answer. No attempt made.');
+          if (!preview) reward = contract.submit(answer);
         } else if (contract.type === GRAPH) {
           if (!isGraphData(contract.data)) throw new Error('Graph solver failed. Invalid input. No attempt made.');
           answer = solveGraph(contract.data);
@@ -234,13 +254,15 @@ export async function scanContracts(
           answer = solveTriangle(contract.data);
           if (!Number.isSafeInteger(answer)) throw new Error('Invalid triangle answer. No attempt made.');
           if (!preview) reward = contract.submit(answer);
-        } else {
+        } else if (contract.type === SUBARRAY) {
           if (!isSubarrayData(contract.data)) throw new Error('Invalid subarray input. No attempt made.');
           answer = await solve([...contract.data]);
           if (!Number.isSafeInteger(answer)) throw new Error('Invalid solver answer. No attempt made.');
           if (!preview) reward = contract.submit(answer);
+        } else {
+          throw new Error(`Missing scanner for ${contract.type}. No attempt made.`);
         }
-        if (preview || !canSubmit) {
+        if (preview) {
           ns.tprint(`Preview for manual submission at ${location}\n${details}\nCandidate: ${JSON.stringify(answer)}`);
           return;
         }

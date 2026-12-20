@@ -8,7 +8,7 @@ Learning to program is the player's primary goal. Apply these rules during discu
 - Leave the reasoning to the player. Keep complete solutions out of advance plans, pseudocode, delegated work and test helpers. Once the approach is understood, collaborate on implementation and ask the player to explain the result, including an edge case.
 - For **other learning opportunities**, name the concept and let the player decide whether to pause for tutoring. Handle routine work directly within the agreed GSD workflow.
 - For the first milestone, the player supplies a live contract's type, prompt and input. Test examples, edge cases and routing by the exact game type name. The player confirms in-game acceptance.
-- The player authorized `run contract-solvers.js` to submit tested answers for `Subarray with Maximum Sum`, `Proper 2-Coloring of a Graph` and `Minimum Path Sum in a Triangle`. Attempt each contract once per scan and stop at the first unsupported contract or failure. Keep `--preview` read-only. Leave new solvers in preview while the player learns and verifies them.
+- The player authorized `run contract-solvers.js` to submit answers from all tested solvers, including new ones, by default. Wire each new solver into normal scans with exact-type routing and runtime checks. Attempt each contract once per scan and stop at the first unsupported contract or failure. Keep `--preview` read-only. The player can submit manually before running the scanner.
 
 Read `.planning/PROJECT.md` for the agreement and `.planning/STATE.md` for where to resume. The December 16 codebase map predates changes to tooling and automation. Check current source, `package.json` and `README.md` if generated guidance differs from them.
 

@@ -32,7 +32,7 @@ Existing capabilities inferred from the repository at `7a0f775`.
 - [ ] Pick one new contract from those available in my game at the start of Phase 1.
 - [ ] Explain my approach and trace an example before we implement the solver together.
 - [ ] Test the new solver locally and explain why it works, including an edge case.
-- [ ] Preview the answer without spending an attempt and confirm that Bitburner accepts the answer submitted by me or the scanner.
+- [ ] Check that optional preview leaves attempts unchanged and confirm that Bitburner accepts an answer submitted by me or the scanner.
 
 ### Out of Scope
 
@@ -44,7 +44,9 @@ Existing capabilities inferred from the repository at `7a0f775`.
 
 Earlier sessions used a tutor-only rule. I now want coding agents to handle routine work and help implement ideas I understand. Contracts are a chance to practice algorithms and cryptography. The darknet gives me a way to study programs that run on multiple hosts at once.
 
-The December 16 codebase map predates changes to the launcher, scheduler, darknet and validation tooling. Check current source and `package.json` when planning. I authorized the scanner to submit tested answers for `Subarray with Maximum Sum`, `Proper 2-Coloring of a Graph` and `Minimum Path Sum in a Triangle`. Use `run contract-solvers.js --preview` for a read-only preview.
+The December 16 codebase map predates changes to the launcher, scheduler, darknet and validation tooling. Check current source and `package.json` when planning.
+
+When I run `contract-solvers.js`, the scanner may submit answers from all tested solvers, including new ones. Each exact game type must pass its runtime checks before its first attempt in a scan. The scanner tries each contract once and stops at the first unsupported type or failure. A rejection costs one try. I can submit manually before running the scanner or use `run contract-solvers.js --preview` to see the first candidate without spending a try.
 
 ## Constraints
 
@@ -60,7 +62,7 @@ The December 16 codebase map predates changes to the launcher, scheduler, darkne
 | Offer tutoring elsewhere and handle routine work directly | Keep the player in control of where to invest learning time | — Pending |
 | Select the contract in Phase 1 | Work with the contracts actually available in the current game | — Pending |
 | Require local tests and player confirmation of acceptance | Check both understanding and integration with the game | The player confirmed graph acceptance on `n00dles` |
-| Allow one automatic attempt per tested contract in the standalone scanner | Find the next learning opportunity and stop on the first failure | Bitburner accepted the graph answer. Triangle submission passed in simulation. |
+| Submit tested answers by default, including answers from new solvers | I can submit manually before starting a scan | One attempt per contract per scan. Preview remains optional and read-only. |
 
 ## Evolution
 
@@ -69,4 +71,4 @@ After each phase, move verified requirements to Validated with a phase reference
 After each milestone, review every section, check that learning still drives priorities, revisit exclusions and update the project context with the current game and codebase.
 
 ---
-*Last updated: 2026-12-19 after authorizing triangle submissions*
+*Last updated: 2026-12-19 after authorizing default submission for all tested solvers*
