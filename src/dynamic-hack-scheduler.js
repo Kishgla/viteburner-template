@@ -30,13 +30,14 @@
  *   --status-interval=N  Dashboard refresh interval in milliseconds (minimum 250).
  *   --event-only         Disable dashboard refreshes and retain event logging.
  *   --share              Use spare RAM for faction reputation via share.js.
- *   --xp                 Fill spare RAM with preemptible grow XP on joesguns.
+ *   --xp                 Grow joesguns for XP once rooted and at its required hacking level.
  *
  * The tracking snapshot remains active in dashboard and event-only modes. It
  * contains batches, prep jobs, allocations, target status, the latest failure,
  * dashboard settings, and the 50 most recent dispatch attempts. Both overflow modes yield
- * to prep and pipeline refills. With both flags, share gets up to half of each
- * host's spare RAM (whole threads), XP gets the rest. Stop any legacy shareRam.js loop first.
+ * to prep and pipeline refills. With both flags, share can use all spare RAM until
+ * XP is available, then gets up to half per host (whole threads). XP gets the rest.
+ * Stop any legacy shareRam.js loop first.
  *
  * Stop the owner with:
  *   kill <PID>
@@ -112,7 +113,7 @@ const WEAKEN = 'weaken.js';
 const GROW = 'grow.js';
 const HACK = 'hack.js';
 // Increment whenever a deployed scheduler must replace an already-running copy.
-export const SINGLETON_VERSION = 13;
+export const SINGLETON_VERSION = 14;
 const CONTRACT_PREVIEW_INTERVAL = 600_000;
 const CONTRACT_PREVIEW_GRACE = 5_000;
 const VERSION_ARG = '--scheduler-version=';
@@ -366,14 +367,15 @@ function schedulerHelp() {
 run dynamic-hack-scheduler.js [port] [options]
 
   port                 Publish tracking snapshots on port 1-20. Omit to disable tracking.
-  --xp                 Use spare RAM for grow XP on ${XP_TARGET}.
+  --xp                 Use spare RAM for grow XP on ${XP_TARGET} once you have root and meet its hacking level.
   --share              Use spare RAM for faction reputation. Requires ${SHARE} on home.
   --status-interval=N  Refresh the dashboard every N ms (default ${DEFAULT_STATUS_INTERVAL}, minimum ${MIN_STATUS_INTERVAL}).
   --event-only         Log events instead of refreshing the dashboard. Tracking stays active.
   --version            Print the installed version and exit.
   -h, --help           Show this help and exit.
 
-With both --share and --xp, sharing gets up to half the spare RAM and XP gets the rest.
+With both --share and --xp, sharing can use all spare RAM until XP is available.
+Then sharing gets up to half the spare RAM and XP gets the rest.
 Relaunch with all desired options. Omitted settings return to their defaults.
 
 Examples
@@ -428,15 +430,15 @@ function overflowMode(process) {
 /**
  * @param {NS} ns
  * @param {{name: string}[]} workers
- * @param {boolean} xpEnabled
+ * @param {boolean} xpEligible
  * @param {boolean} shareEnabled
  * @param {boolean} needsRam
  */
-function reclaimOverflow(ns, workers, xpEnabled, shareEnabled, needsRam) {
+function reclaimOverflow(ns, workers, xpEligible, shareEnabled, needsRam) {
   for (const { name } of workers) {
     for (const process of ns.ps(name)) {
       const mode = overflowMode(process);
-      if (mode && (needsRam || !(mode === 'xp' ? xpEnabled : shareEnabled))) ns.kill(process.pid, name);
+      if (mode && (needsRam || !(mode === 'xp' ? xpEligible : shareEnabled))) ns.kill(process.pid);
     }
   }
 }
@@ -457,12 +459,12 @@ function schedulerNeedsRam(ns, viableTargets, trackedBatches, trackedPreps) {
 /**
  * @param {NS} ns
  * @param {{name: string}[]} workers
- * @param {boolean} xpEnabled
+ * @param {boolean} xpEligible
  * @param {boolean} shareEnabled
  */
-function fillOverflow(ns, workers, xpEnabled, shareEnabled) {
-  const stats = { xpEnabled, shareEnabled, xpWorkers: 0, xpThreads: 0, shareWorkers: 0, shareThreads: 0 };
-  const xpCost = xpEnabled && ns.hasRootAccess(XP_TARGET) ? ns.getScriptRam(GROW, 'home') : 0;
+function fillOverflow(ns, workers, xpEligible, shareEnabled) {
+  const stats = { xpWorkers: 0, xpThreads: 0, shareWorkers: 0, shareThreads: 0 };
+  const xpCost = xpEligible ? ns.getScriptRam(GROW, 'home') : 0;
   const shareCost = shareEnabled ? ns.getScriptRam(SHARE, 'home') : 0;
   for (const { name } of workers) {
     let sharing = 0;
@@ -1104,8 +1106,12 @@ export async function main(ns) {
       return scoreB - scoreA;
     });
 
-    const needsRam = (xpEnabled || shareEnabled) && schedulerNeedsRam(ns, viableTargets, trackedBatches, trackedPreps);
-    reclaimOverflow(ns, workers, xpEnabled, shareEnabled, needsRam || (initialRecoveryPass && owner.rebalance));
+    const xpEligible =
+      xpEnabled &&
+      ns.hasRootAccess(XP_TARGET) &&
+      (ns.getServer(XP_TARGET).requiredHackingSkill ?? Infinity) <= hackingLevel;
+    const needsRam = (xpEligible || shareEnabled) && schedulerNeedsRam(ns, viableTargets, trackedBatches, trackedPreps);
+    reclaimOverflow(ns, workers, xpEligible, shareEnabled, needsRam || (initialRecoveryPass && owner.rebalance));
 
     const targetStatuses = [];
     // Finish existing batches, prep exactly once, then refill the pipeline.
@@ -1190,7 +1196,7 @@ export async function main(ns) {
       status.nextLanding = landings.length > 0 ? Math.min(...landings) : null;
     }
     targetStatuses.sort((a, b) => targetOrder.get(a.target) - targetOrder.get(b.target));
-    const overflow = fillOverflow(ns, workers, xpEnabled, shareEnabled);
+    const overflow = fillOverflow(ns, workers, xpEligible, shareEnabled);
     publishTrackingSnapshot(
       ns,
       trackedBatches,
@@ -1202,6 +1208,8 @@ export async function main(ns) {
       {
         eventOnly,
         statusInterval: interval,
+        xpEnabled,
+        shareEnabled,
         ...overflow,
       },
     );

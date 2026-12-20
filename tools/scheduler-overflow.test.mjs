@@ -6,6 +6,7 @@ import { main as checkStatus } from '../src/test-scripts/scheduler-status-test.j
 function fixture() {
   let pid = 100;
   const jobs = [];
+  const joesguns = { requiredHackingSkill: 10 };
   const costs = { 'grow.js': 2, 'share.js': 4 };
   const stop = new Error('end tick');
   const noop = () => {};
@@ -18,11 +19,12 @@ function fixture() {
     ps: () => jobs.slice(),
     disableLog: noop,
     clearLog: noop,
-    getHackingLevel: () => 1,
+    getHackingLevel: () => 10,
     hasRootAccess: () => true,
     fileExists: () => true,
     getScriptRam: (file) => costs[file],
-    getServer: () => ({
+    getServer: (host) => ({
+      requiredHackingSkill: host === 'joesguns' ? joesguns.requiredHackingSkill : undefined,
       maxRam: 100,
       hasAdminRights: true,
       moneyMax: 0,
@@ -55,8 +57,29 @@ function fixture() {
     await checkStatus({ ...ns, args: [20] });
     return JSON.parse(snapshot).dashboard;
   }
-  return { ns, jobs, tick };
+  return { ns, jobs, joesguns, tick };
 }
+
+test('a higher or unknown joesguns requirement blocks XP and frees only tagged XP for sharing', async () => {
+  for (const requirement of [11, undefined]) {
+    const { ns, jobs, joesguns, tick } = fixture();
+    const manual = ns.exec('grow.js', 'home', 2, 'joesguns');
+    const first = await tick('--share', '--xp');
+    assert.ok(first.xpThreads > 0);
+    const share = jobs.find((job) => job.filename === 'share.js');
+
+    joesguns.requiredHackingSkill = requirement;
+    const state = await tick('--share', '--xp');
+    assert.equal(state.xpEnabled, true);
+    assert.equal(state.xpThreads, 0);
+    assert.equal(state.shareThreads, 19);
+    assert.ok(jobs.includes(share));
+    assert.deepEqual(
+      jobs.filter((job) => job.filename === 'grow.js').map((job) => job.pid),
+      [manual],
+    );
+  }
+});
 
 test('share and XP honor home reserve and only reclaim owned jobs on restart', async () => {
   const { ns, jobs, tick } = fixture();

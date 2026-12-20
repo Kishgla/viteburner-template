@@ -45,6 +45,7 @@ function fixture(t, names = []) {
       maxRam: 0,
       ramUsed: 0,
       hasAdminRights: true,
+      requiredHackingSkill: host === 'joesguns' ? 10 : undefined,
       ...(host === 'home' ? home : targets.find((s) => s.hostname === host)),
     }),
     getHackingLevel: () => 100,
@@ -120,6 +121,22 @@ function previewFixture(t, scannerRam, names = []) {
   });
   return simulation;
 }
+
+test('XP waits for the joesguns hacking level and starts after normal batches without a restart', async (t) => {
+  const { ns, run, targets, snapshots } = previewFixture(t, 17, ['joesguns']);
+  targets[0].requiredHackingSkill = 10;
+  ns.getHackingLevel = () => 9 + snapshots.length;
+  await run(3, ['--xp']);
+  assert.ok(snapshots.every((s) => s.dashboard.xpEnabled));
+  assert.deepEqual(
+    snapshots.map((s) => [s.batches.length, s.dashboard.xpThreads]),
+    [
+      [0, 0],
+      [6, 10],
+      [6, 10],
+    ],
+  );
+});
 
 test('scheduler launches only a compact contract preview every ten minutes', async (t) => {
   const { ns, run, tail } = fixture(t);
