@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
-stopped_at: The syscore solver passed local tests. The player's explanation and in-game verification are pending.
-last_updated: "2026-12-20T12:30:58.976Z"
+stopped_at: The player explained both Vigenère wraparounds and confirmed nine in-game solves.
+last_updated: "2026-12-20T12:42:01.516Z"
 last_activity: 2026-12-20
-last_activity_desc: Registered and tested Vigenère encryption for syscore.
-state_head: 688efb221e02de7b8b4f269222bb27cce072e07f
+last_activity_desc: Recorded the player's explanation and nine confirmed Vigenère solves.
+state_head: 750601b1187e4459ad291ee5eb70962caffb9763
 progress:
   total_phases: 2
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-20 — Completed quick task 261220-5xr to register and test Vigenère encryption for syscore.
+Last activity: 2026-12-20 — The player confirmed nine Vigenère solves after explaining both uses of modulo.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -75,7 +75,9 @@ The player traced a greedy counterexample, built the triangle solver and copied 
 
 The player traced three combinations for 12 and explained the coin ordering rule, the dead end at a remainder of 2 and the reuse of cached counts. The simulated scan submitted `7914530` once for `sigma-cosmetics / contract-yyuQ27.cct`. The simulated preview kept all ten tries. Live acceptance is unconfirmed.
 
-The player traced R with K yielding B and R with B yielding S at the start of the third keyword repetition. The simulated targeted preview for `syscore / contract-e7uk9H.cct` kept all ten tries. Live acceptance and confirmation of scheduler v13 RAM and notifications remain pending.
+The player explained how the keyword repeats and the alphabet wraps after Z. They traced R with K yielding B and R with B yielding S at the start of the third keyword repetition. Bitburner accepted the syscore answer and eight other Vigenère answers, as confirmed by the player. The simulated targeted preview for `syscore / contract-e7uk9H.cct` kept all ten tries.
+
+Live confirmation of scheduler v13 RAM and notifications remains pending.
 
 ### Quick Tasks Completed
 
@@ -91,6 +93,7 @@ The player traced R with K yielding B and R with B yielding S at the start of th
 | 261219-ven | Schedule compact contract previews and group unresolved types | 2026-12-19 | 28513f8 | [261219-ven-schedule-compact-contract-previews](./quick/261219-ven-schedule-compact-contract-previews/) |
 | 9 | Show every contract reward without a cap and keep unresolved contracts grouped | 2026-12-20 | f3f9ed3 | — |
 | 261220-5xr | Register and test Vigenère encryption for syscore | 2026-12-20 | 688efb2 | [261220-5xr-register-and-test-vigenere-encryption-fo](./quick/261220-5xr-register-and-test-vigenere-encryption-fo/) |
+| 11 | Record nine confirmed Vigenère solves and the player's explanation | 2026-12-20 | 750601b | — |
 
 ## Deferred Items
 
@@ -100,6 +103,6 @@ The player traced R with K yielding B and R with B yielding S at the start of th
 
 ## Session Continuity
 
-Last session: 2026-12-20 04:31
-Stopped at: The syscore solver passed local tests. The player's explanation and in-game verification are pending.
+Last session: 2026-12-20 04:41
+Stopped at: The player explained both Vigenère wraparounds and confirmed nine in-game solves.
 Resume file: None
