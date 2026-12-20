@@ -493,6 +493,8 @@ export function subarrayWithMaximumSum(array) {
  */
 export function totalWaysToSumII([target, values]) {
   const coins = [...new Set(values)].sort((a, b) => b - a);
+  /** @type {Map<string, number>} */
+  const counts = new Map();
 
   /**
    * @param {number} remaining
@@ -502,12 +504,18 @@ export function totalWaysToSumII([target, values]) {
   function countWays(remaining, start) {
     if (remaining === 0) return 1;
 
+    // The same remainder can have different answers when different coins are allowed.
+    const key = `${remaining},${start}`;
+    const cached = counts.get(key);
+    if (cached !== undefined) return cached;
+
     let ways = 0;
     for (let i = start; i < coins.length; i++) {
       const coin = coins[i];
       // Passing i keeps this coin and all smaller ones available on this branch.
       if (coin <= remaining) ways += countWays(remaining - coin, i);
     }
+    counts.set(key, ways);
     return ways;
   }
 

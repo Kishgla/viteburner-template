@@ -180,7 +180,11 @@ test('the registry accepts both subarray names and only the exact names for othe
 test('Total Ways to Sum II preserves input across repeated calls and routes a zero answer', async () => {
   for (const [data, expected] of [
     [playerWays, 3],
+    [[12, [4, 3, 5, 4]], 3],
+    [[12, [4]], 1],
+    [[0, [3, 4, 5]], 1],
     [[2, [3, 4, 5]], 0],
+    [[198, [3, 4, 5, 6, 10, 11, 14, 15, 16, 17, 18]], 7_914_530],
   ]) {
     const original = structuredClone(data);
     assert.equal(contracts.totalWaysToSumII(data), expected);
