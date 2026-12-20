@@ -4,10 +4,10 @@ current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
 stopped_at: The darknet startup checks passed locally. In-game confirmation is pending.
-last_updated: "2026-12-20T12:50:33.283Z"
+last_updated: "2026-12-20T12:52:10.222Z"
 last_activity: 2026-12-20
-last_activity_desc: Skip the locked darknet service before its first API call on home.
-state_head: a27e667d94527acb8f3633d7d8c55cc668761602
+last_activity_desc: Added --help and -h to the dynamic hack scheduler.
+state_head: f8cbcd4000c8485ea88e0a24c28d50c71dad46dc
 progress:
   total_phases: 2
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-20 — [Fixed startup before the darknet API is unlocked](./debug/resolved/dnet-startup.md).
+Last activity: 2026-12-20 — Added `run dynamic-hack-scheduler.js --help` for options and examples.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -94,6 +94,7 @@ Live confirmation of scheduler v13 RAM and notifications remains pending.
 | 9 | Show every contract reward without a cap and keep unresolved contracts grouped | 2026-12-20 | f3f9ed3 | — |
 | 261220-5xr | Register and test Vigenère encryption for syscore | 2026-12-20 | 688efb2 | [261220-5xr-register-and-test-vigenere-encryption-fo](./quick/261220-5xr-register-and-test-vigenere-encryption-fo/) |
 | 11 | Record nine confirmed Vigenère solves and the player's explanation | 2026-12-20 | 750601b | — |
+| 12 | Add --help and -h to the dynamic hack scheduler | 2026-12-20 | f8cbcd4 | — |
 
 ## Deferred Items
 
