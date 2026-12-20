@@ -17,9 +17,9 @@ In bitburner, select "Options > Remote API", enter the port of viteburner displa
 
 ## Dynamic hack scheduler
 
-After syncing all the scripts, relaunch with your usual arguments to load scheduler v14. The default is `run dynamic-hack-scheduler.js --xp`. Include your tracking port and other flags if you use them. If two schedulers cannot fit during the upgrade, use `ps` to find the old scheduler and `kill <PID>` to stop only that process. Then start the updated scheduler. The new owner recovers running batches and prep jobs. `run automate.js` skips a scheduler that is already running.
+After syncing all the scripts, relaunch with your usual arguments to load scheduler v15. The default is `run dynamic-hack-scheduler.js --xp`. Include your tracking port and other flags if you use them. If two schedulers cannot fit during the upgrade, use `ps` to find the old scheduler and `kill <PID>` to stop only that process. Then start the updated scheduler. The new owner recovers running batches and prep jobs. `run automate.js` skips a scheduler that is already running.
 
-With `--xp`, the scheduler waits until you have root access to `joesguns` and meet its current hacking level requirement. It then uses spare RAM for XP automatically. If you lose eligibility, it stops its own XP jobs. With `--share` enabled, sharing can use all spare RAM while XP waits.
+With `--xp`, the scheduler uses spare RAM to grow `joesguns` for XP. If you lack root access or the required hacking level, it tries `n00dles` under the same rules. It switches back to `joesguns` automatically once you qualify. The dashboard shows the selected XP target. If neither server qualifies, XP waits and `--share` can use all spare RAM.
 
 ## Coding contracts
 

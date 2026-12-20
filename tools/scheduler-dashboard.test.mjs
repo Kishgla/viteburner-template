@@ -45,7 +45,7 @@ function fixture(t, names = []) {
       maxRam: 0,
       ramUsed: 0,
       hasAdminRights: true,
-      requiredHackingSkill: host === 'joesguns' ? 10 : undefined,
+      requiredHackingSkill: { joesguns: 10, n00dles: 1 }[host],
       ...(host === 'home' ? home : targets.find((s) => s.hostname === host)),
     }),
     getHackingLevel: () => 100,
@@ -122,20 +122,44 @@ function previewFixture(t, scannerRam, names = []) {
   return simulation;
 }
 
-test('XP waits for the joesguns hacking level and starts after normal batches without a restart', async (t) => {
+test('XP switches from n00dles to joesguns at the required level without a restart', async (t) => {
   const { ns, run, targets, snapshots } = previewFixture(t, 17, ['joesguns']);
   targets[0].requiredHackingSkill = 10;
   ns.getHackingLevel = () => 9 + snapshots.length;
-  await run(3, ['--xp']);
+  const xpTargets = [];
+  await run(3, ['--xp'], ({ dashboard }) => {
+    const workers = ns.ps('home').filter((job) => job.filename === 'grow.js' && job.args[3]?.startsWith('xp-'));
+    assert.equal(workers.length, 1);
+    assert.equal(workers[0].args[0], dashboard.xpTarget);
+    xpTargets.push(workers[0].args[0]);
+  });
+  assert.deepEqual(xpTargets, ['n00dles', 'joesguns', 'joesguns']);
   assert.ok(snapshots.every((s) => s.dashboard.xpEnabled));
   assert.deepEqual(
     snapshots.map((s) => [s.batches.length, s.dashboard.xpThreads]),
     [
-      [0, 0],
+      [0, 40],
       [6, 10],
       [6, 10],
     ],
   );
+});
+
+test('level one XP on n00dles yields to a preview and resumes after it finishes', async (t) => {
+  const { ns, run, jobs, snapshots, tail } = previewFixture(t, 90);
+  ns.getHackingLevel = () => 1;
+  await run([0, 600_000, 600_250], ['--xp'], () => {
+    if (snapshots.length === 2) {
+      const preview = ns.ps('home').find((job) => job.filename === scanner);
+      assert.ok(preview);
+      jobs.delete(preview.pid);
+    }
+  });
+  assert.deepEqual(
+    snapshots.map((s) => s.dashboard.xpThreads),
+    [40, 0, 40],
+  );
+  assert.ok(tail.some((line) => line.includes('target=n00dles')));
 });
 
 test('scheduler launches only a compact contract preview every ten minutes', async (t) => {
@@ -427,6 +451,7 @@ test('help prints public options and examples without touching the running sched
     assert.match(help, /--status-interval=N.*2000.*250/);
     for (const option of ['--xp', '--share', '--event-only', '--version', '--help']) assert.ok(help.includes(option));
     assert.match(help, /run dynamic-hack-scheduler\.js 20 --xp --share/);
+    assert.match(help, /joesguns.*n00dles/);
     assert.doesNotMatch(help, /--scheduler-version|--test-fail/);
   }
 });

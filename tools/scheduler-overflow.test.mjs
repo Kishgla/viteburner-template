@@ -7,6 +7,7 @@ function fixture() {
   let pid = 100;
   const jobs = [];
   const joesguns = { requiredHackingSkill: 10 };
+  const n00dles = { requiredHackingSkill: 1 };
   const costs = { 'grow.js': 2, 'share.js': 4 };
   const stop = new Error('end tick');
   const noop = () => {};
@@ -24,7 +25,7 @@ function fixture() {
     fileExists: () => true,
     getScriptRam: (file) => costs[file],
     getServer: (host) => ({
-      requiredHackingSkill: host === 'joesguns' ? joesguns.requiredHackingSkill : undefined,
+      ...{ joesguns, n00dles }[host],
       maxRam: 100,
       hasAdminRights: true,
       moneyMax: 0,
@@ -57,18 +58,39 @@ function fixture() {
     await checkStatus({ ...ns, args: [20] });
     return JSON.parse(snapshot).dashboard;
   }
-  return { ns, jobs, joesguns, tick };
+  return { ns, jobs, joesguns, n00dles, tick };
 }
 
-test('a higher or unknown joesguns requirement blocks XP and frees only tagged XP for sharing', async () => {
+test('XP follows root access and the live fallback requirement without disturbing manual grows', async () => {
+  const { ns, jobs, n00dles, tick } = fixture();
+  const manual = ns.exec('grow.js', 'home', 2, 'n00dles');
+  const primary = await tick('--xp', '--share');
+  assert.equal(primary.xpTarget, 'joesguns');
+  ns.hasRootAccess = (host) => host === 'n00dles';
+  n00dles.requiredHackingSkill = 10;
+  const fallback = await tick('--xp', '--share');
+  assert.equal(fallback.xpTarget, 'n00dles');
+  assert.equal(fallback.xpThreads, primary.xpThreads);
+  assert.equal(fallback.shareThreads, primary.shareThreads);
+  assert.ok(jobs.some((job) => job.args[3]?.startsWith('xp-n00dles-')));
+  n00dles.requiredHackingSkill = 11;
+  const blocked = await tick('--xp', '--share');
+  assert.equal(blocked.xpTarget, null);
+  assert.equal(blocked.xpThreads, 0);
+  assert.equal(blocked.shareThreads, 19);
+  assert.ok(jobs.some((job) => job.pid === manual));
+});
+
+test('unavailable XP targets free only tagged XP for sharing', async () => {
   for (const requirement of [11, undefined]) {
-    const { ns, jobs, joesguns, tick } = fixture();
+    const { ns, jobs, joesguns, n00dles, tick } = fixture();
     const manual = ns.exec('grow.js', 'home', 2, 'joesguns');
     const first = await tick('--share', '--xp');
     assert.ok(first.xpThreads > 0);
     const share = jobs.find((job) => job.filename === 'share.js');
 
     joesguns.requiredHackingSkill = requirement;
+    n00dles.requiredHackingSkill = requirement;
     const state = await tick('--share', '--xp');
     assert.equal(state.xpEnabled, true);
     assert.equal(state.xpThreads, 0);
