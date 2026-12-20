@@ -11,6 +11,9 @@
  * that recovers live prep and batch workers. Reopen the tail on the new PID.
  * The previous port retains its last snapshot and stops receiving updates.
  *
+ * Every ten minutes the owner runs contract-solvers.js --preview on home.
+ * This spends no tries. A busy or unavailable scanner skips that interval.
+ *
  * The tail window displays a fixed-width dashboard every two seconds with each
  * target's state, pipeline depth, active prep kind, and next landing time. Target
  * order remains stable, and the latest dispatch failure stays visible until a
@@ -104,7 +107,9 @@ const WEAKEN = 'weaken.js';
 const GROW = 'grow.js';
 const HACK = 'hack.js';
 // Increment whenever a deployed scheduler must replace an already-running copy.
-export const SINGLETON_VERSION = 10;
+export const SINGLETON_VERSION = 11;
+const CONTRACT_SCANNER = 'contract-solvers.js';
+const CONTRACT_PREVIEW_INTERVAL = 600_000;
 const VERSION_ARG = '--scheduler-version=';
 const EXEC_FAILURE_ARG = '--test-fail-exec-after=';
 const STATUS_INTERVAL_ARG = '--status-interval=';
@@ -200,6 +205,21 @@ function claimSchedulerSingleton(ns, options) {
       schedulers.length > 0 &&
       (previous?.xpEnabled !== options.xpEnabled || previous?.shareEnabled !== options.shareEnabled),
   };
+}
+
+/**
+ * @param {NS} ns
+ * @param {boolean} eventOnly
+ */
+function launchContractPreview(ns, eventOnly) {
+  try {
+    if (!ns.fileExists(CONTRACT_SCANNER, 'home')) return;
+    if (ns.ps('home').some((process) => process.filename === CONTRACT_SCANNER)) return;
+    const pid = ns.exec(CONTRACT_SCANNER, 'home', 1, '--preview');
+    if (!pid && eventOnly) ns.print('WARN: could not launch contract preview on home.');
+  } catch (error) {
+    if (eventOnly) ns.print(`WARN: contract preview skipped: ${error}`);
+  }
 }
 
 function times(ns, target) {
@@ -941,6 +961,7 @@ export async function main(ns) {
   const targetOrder = new Map();
   let nextTargetOrder = 0;
   let lastStatusAt = 0;
+  let nextContractPreviewAt = Date.now() + CONTRACT_PREVIEW_INTERVAL;
   let initialRecoveryPass = true;
 
   while (true) {
@@ -1082,6 +1103,13 @@ export async function main(ns) {
     if (!eventOnly && Date.now() - lastStatusAt >= interval) {
       renderStatus(ns, targetStatuses, trackedBatches, trackedPreps, operationalState.latestFailure, overflow);
       lastStatusAt = Date.now();
+    }
+
+    const now = Date.now();
+    if (now >= nextContractPreviewAt) {
+      // Missed and failed previews wait a full interval, even after a long pause.
+      nextContractPreviewAt = now + CONTRACT_PREVIEW_INTERVAL;
+      launchContractPreview(ns, eventOnly);
     }
 
     await ns.sleep(250); // tight loop; we’re using delays for timing

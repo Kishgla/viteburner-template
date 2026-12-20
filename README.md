@@ -15,6 +15,21 @@ npm run dev
 
 In bitburner, select "Options > Remote API", enter the port of viteburner displays (default: `12525`) and click "Connect".
 
+## Coding contracts
+
+The active hack scheduler launches a read-only preview on home after ten minutes and every ten minutes thereafter. Each preview sends one toast and prints one terminal line with the number found, ready to submit, unresolved and any host errors. If the scanner is already running or cannot start, the scheduler skips that interval.
+
+After syncing, relaunch an older scheduler with your usual arguments to load version 11. The default in `automate.js` is `run dynamic-hack-scheduler.js --xp`. Include your tracking port and other flags if you use them.
+
+| Bitburner command | Result |
+| --- | --- |
+| `run contract-solvers.js --preview` | Show the same summary immediately without submitting. |
+| `run contract-solvers.js` | Submit tested answers once per eligible contract. A rejection costs one try. The scan continues after failures. |
+| `run contract-solvers.js --preview --details HOST FILE.cct` | Inspect one example's prompt, input, remaining tries and candidate if available. Replace the host and filename with those in the report. |
+| `run contract-solvers.js --preview --details` | Print the full read-only report for every contract. This can be long. |
+
+A normal run shows up to four reward messages, counts every success and groups unresolved contracts by type. Each group shows a count and one example location. The report includes the host error count and up to three examples when part of the network is unavailable.
+
 ## Reviewing scripts
 
 Before linting, check that `NetscriptDefinitions.d.ts` exists at the repository root.

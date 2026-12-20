@@ -66,15 +66,56 @@ function fixture(t, names = []) {
   async function run(ticks, flags = [], afterTick = () => {}) {
     ns.args = [20, version, ...flags];
     const stop = new Error('end simulation');
+    // Supply elapsed times starting at zero to jump between ticks.
+    const start = now;
+    let index = 0;
     ns.sleep = async (ms) => {
       afterTick(snapshots.at(-1));
-      now += ms;
-      if (--ticks === 0) throw stop;
+      if (++index === (Array.isArray(ticks) ? ticks.length : ticks)) throw stop;
+      now = Array.isArray(ticks) ? start + ticks[index] : now + ms;
     };
     await assert.rejects(main(ns), stop);
   }
   return { ns, run, targets, home, jobs, frames, snapshots, tail, kill: ns.kill };
 }
+
+test('scheduler launches only a compact contract preview every ten minutes', async (t) => {
+  const { ns, run, tail } = fixture(t);
+  const start = Date.now();
+  const launches = [];
+  ns.exec = (...args) => launches.push([Date.now() - start, ...args]);
+  ns.tprint = ns.toast = t.mock.fn();
+  await run([0, 599_999, 600_000, 600_250, 1_199_999, 1_200_000, 3_100_000, 3_100_250, 3_600_000], ['--event-only']);
+  assert.deepEqual(launches, [
+    [600_000, 'contract-solvers.js', 'home', 1, '--preview'],
+    [1_200_000, 'contract-solvers.js', 'home', 1, '--preview'],
+    [3_100_000, 'contract-solvers.js', 'home', 1, '--preview'],
+  ]);
+  assert.equal(ns.tprint.mock.callCount(), 0);
+  assert.deepEqual(tail, []);
+});
+
+test('busy, missing and failed previews wait a full interval without interrupting tracking', async (t) => {
+  const { ns, run, jobs, snapshots } = fixture(t);
+  const start = Date.now();
+  const elapsed = () => Date.now() - start;
+  const scanner = 'contract-solvers.js';
+  jobs.set(99, { filename: scanner, args: [], pid: 99 });
+  ns.fileExists = (file, host) => !(file === scanner && host === 'home' && elapsed() === 1_200_000);
+  const attempts = [];
+  ns.exec = () => {
+    attempts.push(elapsed());
+    if (elapsed() === 1_800_000) return 0;
+    if (elapsed() === 2_400_000) throw new Error('launch failed');
+    return 101;
+  };
+  const ticks = [0, 600_000, 600_250, 1_200_000, 1_200_250, 1_800_000, 1_800_250, 2_400_000, 2_400_250, 3_000_000];
+  await run(ticks, [], () => {
+    if (elapsed() === 600_000) jobs.delete(99);
+  });
+  assert.deepEqual(attempts, [1_800_000, 2_400_000, 3_000_000]);
+  assert.equal(snapshots.length, ticks.length);
+});
 
 test('relaunch changes port and modes while recovering both prep and batch workers', async (t) => {
   const { ns, run, targets, jobs, snapshots, frames } = fixture(t, ['prep', 'batch']);
