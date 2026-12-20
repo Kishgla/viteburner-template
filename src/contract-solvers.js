@@ -1,5 +1,5 @@
 /**
- * run contract-solvers.js submits each tested answer once per scan, including Total Ways to Sum II.
+ * run contract-solvers.js submits each tested answer once per scan.
  * Submit manually before running the scanner if desired. A rejection costs one try.
  * Show every reward, then group unresolved contracts by type with one example location.
  * run contract-solvers.js --preview spends no tries. It shows totals in a toast and prints a count if any are solvable.
@@ -16,9 +16,11 @@ const SUBARRAY = 'Subarray with Maximum Sum';
 const GRAPH = 'Proper 2-Coloring of a Graph';
 const TRIANGLE = 'Minimum Path Sum in a Triangle';
 const SUM_II = 'Total Ways to Sum II';
+const VIGENERE = 'Encryption II: Vigenère Cipher';
 
 /** @typedef {[number, [number, number][]]} GraphData */
 /** @typedef {[number, number[]]} SumData */
+/** @typedef {[string, string]} VigenereData */
 
 /** The compact name is retained for callers of the original registry. */
 export const SOLVERS = Object.freeze({
@@ -27,6 +29,7 @@ export const SOLVERS = Object.freeze({
   [GRAPH]: proper2ColoringOfAGraph,
   [TRIANGLE]: minimumPathSumInATriangle,
   [SUM_II]: totalWaysToSumII,
+  [VIGENERE]: encryptionIIVigenereCipher,
 });
 
 /**
@@ -107,6 +110,23 @@ function checkedSumAnswer(data, solve) {
   return Number.isSafeInteger(answer) && answer >= 0 ? answer : null;
 }
 
+/** @param {unknown} value @returns {value is string} */
+function isUppercaseWord(value) {
+  return typeof value === 'string' && /^[A-Z]+$/.test(value);
+}
+
+/**
+ * @param {unknown} data
+ * @param {typeof encryptionIIVigenereCipher} solve
+ */
+function checkedVigenereAnswer(data, solve) {
+  if (!Array.isArray(data) || data.length !== 2) return null;
+  const [plaintext, keyword] = data;
+  if (!isUppercaseWord(plaintext) || !isUppercaseWord(keyword)) return null;
+  const answer = solve([plaintext, keyword]);
+  return isUppercaseWord(answer) && answer.length === plaintext.length ? answer : null;
+}
+
 /**
  * @param {GraphData} data
  * @param {(0 | 1)[]} answer
@@ -121,7 +141,7 @@ function isColoring([vertices, edges], answer) {
 
 /**
  * @param {string} type
- * @param {number[] | GraphData | number[][] | SumData} data
+ * @param {number[] | GraphData | number[][] | SumData | VigenereData} data
  * @param {Pick<NS, 'print'>} [ns]
  */
 export async function solveContract(type, data, ns) {
@@ -130,6 +150,7 @@ export async function solveContract(type, data, ns) {
     if (type === GRAPH) return isGraphData(data) ? await SOLVERS[type](data) : null;
     if (type === TRIANGLE) return isTriangleData(data) ? await SOLVERS[type](data) : null;
     if (type === SUM_II) return checkedSumAnswer(data, SOLVERS[type]);
+    if (type === VIGENERE) return checkedVigenereAnswer(data, SOLVERS[type]);
     return isSubarrayData(data) ? await SOLVERS[type](data) : null;
   } catch (err) {
     ns?.print(`Error running solver for ${type}: ${err}`);
@@ -184,6 +205,13 @@ function checkSumII(solve) {
   }
 }
 
+/** @param {typeof encryptionIIVigenereCipher} solve */
+function checkVigenere(solve) {
+  if (solve(['R', 'K']) !== 'B' || solve(['DASHBOARD', 'LINUX']) !== 'OIFBYZIEX') {
+    throw new Error('Vigenère solver check failed. No attempt made.');
+  }
+}
+
 /** @param {typeof subarrayWithMaximumSum} solve */
 function verifySubarray(solve) {
   const checks = checkSubarray(solve);
@@ -225,12 +253,14 @@ export function* findContracts(ns, hostErrors) {
  * @param {typeof proper2ColoringOfAGraph} [solveGraph] Substitute a graph solver for local scanner tests.
  * @param {typeof minimumPathSumInATriangle} [solveTriangle] Substitute a triangle solver for local scanner tests.
  * @param {typeof totalWaysToSumII} [solveSumII] Substitute a sum solver for local scanner tests.
+ * @param {typeof encryptionIIVigenereCipher} [solveVigenere] Substitute a cipher solver for local scanner tests.
  */
 export function createAnswerChecker(
   solve = SOLVERS[SUBARRAY],
   solveGraph = SOLVERS[GRAPH],
   solveTriangle = SOLVERS[TRIANGLE],
   solveSumII = SOLVERS[SUM_II],
+  solveVigenere = SOLVERS[VIGENERE],
 ) {
   // Only exact game types with a runtime check can spend a try.
   const checks = {
@@ -238,6 +268,7 @@ export function createAnswerChecker(
     [GRAPH]: () => checkGraph(solveGraph),
     [TRIANGLE]: () => checkTriangle(solveTriangle),
     [SUM_II]: () => checkSumII(solveSumII),
+    [VIGENERE]: () => checkVigenere(solveVigenere),
   };
   /** @type {Map<string, Error | null>} */
   const checkResults = new Map();
@@ -258,6 +289,11 @@ export function createAnswerChecker(
     const failure = checkResults.get(type);
     if (failure) throw failure;
 
+    if (contract.type === VIGENERE) {
+      const answer = checkedVigenereAnswer(contract.data, solveVigenere);
+      if (answer === null) throw new Error('Invalid Vigenère input or answer. No attempt made.');
+      return { answer, submit: () => contract.submit?.(answer) };
+    }
     if (contract.type === SUM_II) {
       const answer = checkedSumAnswer(contract.data, solveSumII);
       if (answer === null) throw new Error('Invalid Total Ways to Sum II input or answer. No attempt made.');
@@ -461,10 +497,21 @@ function describeContract(contract, tries) {
  * 	@return
  */
 
-/** EncryptionIIVigenereCipher
- * 	@param
- * 	@return
+/**
+ * Encrypt uppercase letters with a repeating keyword.
+ * @param {VigenereData} data
  */
+export function encryptionIIVigenereCipher([plaintext, keyword]) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let ciphertext = '';
+  for (let i = 0; i < plaintext.length; i++) {
+    const keywordIndex = i % keyword.length;
+    const shift = alphabet.indexOf(keyword[keywordIndex]);
+    const plaintextIndex = alphabet.indexOf(plaintext[i]);
+    ciphertext += alphabet[(plaintextIndex + shift) % alphabet.length];
+  }
+  return ciphertext;
+}
 
 /** FindAllValidMathExpressions
  * 	@param

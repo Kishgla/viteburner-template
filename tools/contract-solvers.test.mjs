@@ -176,6 +176,10 @@ const type = 'Subarray with Maximum Sum';
 const graphType = 'Proper 2-Coloring of a Graph';
 const pathType = 'Minimum Path Sum in a Triangle';
 const waysType = 'Total Ways to Sum II';
+const vigenereType = 'Encryption II: Vigenère Cipher';
+const syscoreInput = ['MACRODEBUGPOPUPFRAMEENTER', 'BOOKMARK'];
+const syscoreCiphertext = 'NOQBADVLVUDYBUGPSOAOQNKOS';
+const syscoreFile = 'contract-e7uk9H.cct';
 const playerWays = [12, [3, 4, 5]];
 const sigmaWays = [198, [3, 4, 5, 6, 10, 11, 14, 15, 16, 17, 18]];
 const playerPath = [[6], [4, 6], [6, 2, 3], [4, 9, 4, 5]];
@@ -194,6 +198,15 @@ function pathContract(data) {
 
 function waysContract(data) {
   return { ...known(data, 'ways reward'), type: waysType, description: 'Count the sums.' };
+}
+
+function vigenereContract(data) {
+  return {
+    ...known(data, 'cipher reward'),
+    type: vigenereType,
+    description: 'Return the ciphertext as uppercase string.',
+    numTriesRemaining: () => 10,
+  };
 }
 
 test('compact preview summarizes all 88 contracts in a toast and prints only the solvable count', async () => {
@@ -372,6 +385,42 @@ test('the registry accepts both subarray names and only the exact names for othe
     assert.equal(contracts.hasSolver(name), false);
     assert.equal(await contracts.solveContract(name, playerPath), null);
   }
+});
+
+test('Vigenère uses the exact game name and preserves its input across both kinds of wraparound', async () => {
+  assert.equal(contracts.hasGameSolver(vigenereType), true);
+  assert.equal(contracts.SOLVERS[vigenereType], contracts.encryptionIIVigenereCipher);
+  for (const [data, expected] of [
+    [['R', 'K'], 'B'],
+    [['R', 'B'], 'S'],
+    [['Z', 'BOOKMARK'], 'A'],
+    [['AZ', 'A'], 'AZ'],
+    [['ZZZ', 'Z'], 'YYY'],
+    [['DASHBOARD', 'LINUX'], 'OIFBYZIEX'],
+    [syscoreInput, syscoreCiphertext],
+  ]) {
+    Object.freeze(data);
+    assert.equal(contracts.encryptionIIVigenereCipher(data), expected);
+    assert.equal(await contracts.solveContract(vigenereType, data), expected);
+  }
+  for (const name of [
+    'Encryption II: Vigenere Cipher',
+    'Encryption II: Vigenère cipher',
+    'EncryptionIIVigenereCipher',
+  ]) {
+    assert.equal(contracts.hasGameSolver(name), false);
+    assert.equal(await contracts.solveContract(name, syscoreInput), null);
+  }
+});
+
+test('normal scan submits one uppercase string for syscore and shows its reward', async () => {
+  const contract = vigenereContract(syscoreInput);
+  const mock = game({ syscore: { [syscoreFile]: contract } });
+  mock.ns.scan = () => ['syscore'];
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.attempts, [['syscore', syscoreFile, syscoreCiphertext]]);
+  assert.match(mock.output.join('\n'), /cipher reward.*Solved 1/s);
+  for (const text of [...syscoreInput, contract.description]) assert.ok(!mock.output.join('\n').includes(text));
 });
 
 test('Total Ways to Sum II preserves input across repeated calls and routes a zero answer', async () => {
