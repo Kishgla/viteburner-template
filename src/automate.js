@@ -16,7 +16,7 @@ export async function main(ns) {
     { file: 'gang-manager.js', args: [] },
     { file: 'Stock-trader.js', args: [] },
     { file: 'bitnode-progress.js', args: [] },
-    { file: 'darknet-agent.js', args: [] },
+    { file: 'darknet-agent.js', args: [], requires: 'DarkscapeNavigator.exe' },
   ];
 
   const processes = ns.ps(host);
@@ -26,6 +26,7 @@ export async function main(ns) {
   let started = 0;
   let alreadyRunning = 0;
   let deferred = 0;
+  let locked = 0;
   let failed = 0;
 
   for (const script of scripts) {
@@ -42,6 +43,14 @@ export async function main(ns) {
     if (!ns.fileExists(script.file, host)) {
       ns.tprint(`ERROR ${script.file} does not exist on ${host}`);
       failed++;
+      continue;
+    }
+
+    if (script.requires && !ns.fileExists(script.requires, host)) {
+      ns.tprint(
+        `SKIP  ${script.file} is locked. Purchase ${script.requires} through your TOR router and rerun automate.js.`,
+      );
+      locked++;
       continue;
     }
 
@@ -81,6 +90,7 @@ export async function main(ns) {
   ns.tprint(
     `Automation complete: ${started} started, ` +
       (deferred ? `${deferred} skipped for previews, ` : '') +
+      (locked ? `${locked} locked, ` : '') +
       `${alreadyRunning} already running, ${failed} failed.`,
   );
 }

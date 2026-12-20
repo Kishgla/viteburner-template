@@ -3,6 +3,7 @@ import test from 'node:test';
 import { main } from '../src/automate.js';
 
 const scheduler = 'dynamic-hack-scheduler.js';
+const agent = 'darknet-agent.js';
 const services = {
   [scheduler]: 11.25,
   'hacknet-automator.js': 7.1,
@@ -10,14 +11,14 @@ const services = {
   'gang-manager.js': 26.2,
   'Stock-trader.js': 30.2,
   'bitnode-progress.js': 3.45,
-  'darknet-agent.js': 7.75,
+  [agent]: 7.75,
 };
 const preview = { 'contract-solvers.js': 17, 'contract-preview.js': 9, 'contract-preview-check.js': 8.6 };
 
-async function launch({ ram = 32, running = false, fail = false, files = { ...services, ...preview } } = {}) {
+async function launch({ ram = 32, running, fail = false, files = { ...services, ...preview }, unlocked = true } = {}) {
   const launcher = { filename: 'automate.js', pid: 1, threads: 1 };
   const jobs = [launcher];
-  if (running) jobs.push({ filename: scheduler, pid: 2, threads: 1, args: [20] });
+  if (running) jobs.push({ filename: running, pid: 2, threads: 1, args: [20] });
   const lines = [];
   const started = [];
   const used = () => jobs.reduce((sum, job) => sum + (job === launcher ? 3.4 : files[job.filename]), 0);
@@ -25,8 +26,14 @@ async function launch({ ram = 32, running = false, fail = false, files = { ...se
     pid: launcher.pid,
     ramOverride: () => 3.4,
     ps: () => jobs.slice(),
-    fileExists: (file) => Object.hasOwn(files, file),
-    getScriptRam: (file) => files[file],
+    fileExists(file, host) {
+      assert.equal(host, 'home');
+      return file === 'DarkscapeNavigator.exe' ? unlocked : Object.hasOwn(files, file);
+    },
+    getScriptRam(file) {
+      if (!unlocked && file === agent) assert.fail('checked RAM for a locked service');
+      return files[file];
+    },
     getServerMaxRam: () => ram,
     getServerUsedRam: used,
     format: { ram: (size) => size + 'GiB' },
@@ -57,7 +64,7 @@ test('32 GiB startup leaves room for the staged preview and continues to small s
 });
 
 test('a running scheduler gets the same reservation and can use exactly the RAM returned on exit', async () => {
-  const { lines, started, free } = await launch({ running: true, ram: 27.35 });
+  const { lines, started, free } = await launch({ running: scheduler, ram: 27.35 });
   assert.deepEqual(started, ['hacknet-automator.js']);
   assert.equal(free, 9);
   assert.match(lines.at(-1), /1 already running/);
@@ -67,6 +74,23 @@ test('large home launches every default script in order', async () => {
   const { started, free } = await launch({ ram: 128 });
   assert.deepEqual(started, Object.keys(services));
   assert.ok(free >= 9);
+});
+
+test('without DarkscapeNavigator.exe the launcher skips only the locked service before checking RAM', async () => {
+  const { lines, started } = await launch({ ram: 128, unlocked: false });
+  assert.deepEqual(
+    started,
+    Object.keys(services).filter((file) => file !== agent),
+  );
+  assert.match(lines.at(-2), /^SKIP .*darknet-agent\.js.*DarkscapeNavigator\.exe.*TOR/);
+  assert.match(lines.at(-1), /6 started, 1 locked, 0 already running, 0 failed/);
+});
+
+test('an existing darknet manager counts as running even if its prerequisite is missing', async () => {
+  const { lines, started } = await launch({ ram: 128, unlocked: false, running: agent });
+  assert.ok(!started.includes(agent));
+  assert.match(lines.at(-2), /^SKIP .*darknet-agent\.js is already running/);
+  assert.match(lines.at(-1), /6 started, 1 already running, 0 failed/);
 });
 
 test('a missing stage falls back to the full preview budget', async () => {

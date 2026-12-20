@@ -441,6 +441,11 @@ async function manageInventory(ns) {
     ns.tprint(`Darknet inventory already running on home (PID ${owner.pid}).`);
     return;
   }
+  const program = 'DarkscapeNavigator.exe';
+  if (!ns.ls('home', program).some((name) => name.replace(/^\//, '') === program)) {
+    ns.tprint(`Darknet inventory is locked. Purchase ${program} through your TOR router and rerun darknet-agent.js.`);
+    return;
+  }
   if (!ns.dnet.probe().includes('darkweb')) {
     ns.tprint('Cannot reach darkweb. Home will still collect file reports.');
   } else if (!hasCurrentAgent(ns, 'darkweb')) {

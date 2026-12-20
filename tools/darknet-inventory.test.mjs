@@ -3,12 +3,13 @@ import test from 'node:test';
 import { main } from '../src/darknet-agent.js';
 
 const script = 'darknet-agent.js';
+const program = 'DarkscapeNavigator.exe';
 const inventory = 'darknet/inventory.json';
 const folder = 'darknet/files/';
 const path = (name) => name.replace(/^\//, '');
 
 function fixture(t, capacity = 50) {
-  const home = new Map();
+  const home = new Map([[program, '']]);
   const queue = [];
   const port = {
     isEmpty: () => !queue.length,
@@ -75,10 +76,24 @@ function fixture(t, capacity = 50) {
   return { home, manager, worker, run, queue, entries, processes };
 }
 
+test('home exits before probing when only a similarly named file exists', async (t) => {
+  const { home, manager } = fixture(t);
+  home.delete(program);
+  home.set(program + '.txt', '');
+  manager.dnet.probe = t.mock.fn(() => {
+    throw new Error('dnet.probe requires DarkscapeNavigator.exe');
+  });
+  await main(manager);
+  assert.equal(manager.dnet.probe.mock.callCount(), 0);
+  assert.equal(manager.tprint.mock.callCount(), 1);
+  assert.match(manager.tprint.mock.calls[0].arguments[0], /DarkscapeNavigator\.exe.*TOR/);
+});
+
 test('home stays active after launching darkweb and a second manager exits without relaunching it', async (t) => {
   const { manager, run, processes } = fixture(t);
   processes.darkweb = [];
   await run(manager, 3);
+  manager.ls = () => assert.fail('duplicate manager checked for a program');
   await main({ ...manager, pid: 9, sleep: () => assert.fail('duplicate manager stayed active') });
   assert.equal(manager.scp.mock.callCount(), 1);
   assert.deepEqual(manager.scp.mock.calls[0].arguments.slice(0, 2), [script, 'darkweb']);
@@ -264,13 +279,13 @@ test('home leaves unrelated port data and a damaged inventory untouched', async 
   await run(manager);
   assert.equal(queue.length, 2);
   assert.equal(queue.shift(), 'other script');
-  assert.equal(home.size, 0);
+  assert.deepEqual([...home.keys()], [program]);
   for (const data of ['{broken', '{"format":"darknet-inventory-v1","entries":[null]}']) {
     home.set(inventory, data);
     await run(manager);
     assert.equal(queue.length, 1);
     assert.equal(home.get(inventory), data);
-    assert.equal(home.size, 1);
+    assert.deepEqual([...home.keys()], [program, inventory]);
   }
   home.delete(inventory);
   await run(manager);
