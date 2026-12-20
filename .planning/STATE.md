@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
-stopped_at: Tested solvers submit by default. Total Ways to Sum II passed local scan tests. Live acceptance remains unconfirmed.
-last_updated: "2026-12-20T06:06:01.209Z"
+stopped_at: Full network scans and final reports passed local tests. Live verification remains with the player.
+last_updated: "2026-12-20T06:15:18.202Z"
 last_activity: 2026-12-19
-last_activity_desc: Completed quick task 261219-uex, submit tested contract answers by default.
-state_head: 8e665c9207f2449478a2e98a3352f2fc0a8da81f
+last_activity_desc: Completed quick task 261219-upu, scan all hosts and report unsolved contracts.
+state_head: db87c0fee2e64dc67c1c84a89773b4482812b191
 progress:
   total_phases: 2
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-19 — Completed quick task 261219-uex, submit tested contract answers by default.
+Last activity: 2026-12-19 — Completed quick task 261219-upu, scan all hosts and report unsolved contracts.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -60,7 +60,7 @@ See the key decisions in PROJECT.md.
 - I chose Proper 2-Coloring of a Graph on `n00dles` and shared the prompt and input for `contract-oKhEde.cct`.
 - Ask me to explain my approach and trace a concrete example before we implement it together. If I get stuck, offer a small hint or counterexample and wait for me to try again. Keep solutions out of plans and test helpers.
 - I authorized default submission for all tested solvers, including new ones. This supersedes Phase 2's original manual submission step. I can submit manually before starting a scan and I confirm live acceptance.
-- `run contract-solvers.js` checks each exact game type before its first attempt, tries each supported contract once and stops at the first unsupported type or failure. Use `run contract-solvers.js --preview` to see the first candidate without spending a try.
+- `run contract-solvers.js` checks each exact game type before its first attempt and tries each eligible contract once per scan. Use `run contract-solvers.js --preview` to see all eligible candidates without spending a try. Both modes visit all reachable hosts, continue after errors and report unresolved contracts and host errors at the end.
 
 ### Pending Todos
 
@@ -84,6 +84,7 @@ The player traced three combinations for 12 and explained the coin ordering rule
 | 261219-602 | Test and submit minimum triangle path sums | 2026-12-19 | 9d485be | [261219-602-register-test-and-submit-minimum-triangl](./quick/261219-602-register-test-and-submit-minimum-triangl/) |
 | 261219-saq | Preview Total Ways to Sum II | 2026-12-19 | 2f5a276 | [261219-saq-preview-total-ways-to-sum-ii](./quick/261219-saq-preview-total-ways-to-sum-ii/) |
 | 261219-uex | Submit tested contract answers by default | 2026-12-19 | 8e665c9 | [261219-uex-auto-submit-tested-contract-answers](./quick/261219-uex-auto-submit-tested-contract-answers/) |
+| 261219-upu | Scan all hosts and report unsolved contracts | 2026-12-19 | db87c0f | [261219-upu-scan-all-hosts-and-report-unsolved-contr](./quick/261219-upu-scan-all-hosts-and-report-unsolved-contr/) |
 
 ## Deferred Items
 
@@ -93,6 +94,6 @@ The player traced three combinations for 12 and explained the coin ordering rule
 
 ## Session Continuity
 
-Last session: 2026-12-19 22:06
-Stopped at: Tested solvers submit by default. Total Ways to Sum II passed local scan tests. Live acceptance remains unconfirmed.
+Last session: 2026-12-19 22:15
+Stopped at: Full network scans and final reports passed local tests. Live verification remains with the player.
 Resume file: None
