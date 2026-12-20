@@ -1,7 +1,7 @@
 /**
  * run contract-solvers.js submits each tested answer once per scan, including Total Ways to Sum II.
  * Submit manually before running the scanner if desired. A rejection costs one try.
- * Show up to four rewards, then group unresolved contracts by type with one example location.
+ * Show every reward, then group unresolved contracts by type with one example location.
  * run contract-solvers.js --preview gives a one-line summary and a toast without submitting.
  * run contract-solvers.js --preview --details shows prompts, inputs, candidates and remaining tries.
  * Append a host and filename to --preview --details to inspect just one contract.
@@ -16,7 +16,6 @@ const SUBARRAY = 'Subarray with Maximum Sum';
 const GRAPH = 'Proper 2-Coloring of a Graph';
 const TRIANGLE = 'Minimum Path Sum in a Triangle';
 const SUM_II = 'Total Ways to Sum II';
-const REWARD_LIMIT = 4;
 
 /** @typedef {[number, [number, number][]]} GraphData */
 /** @typedef {[number, number[]]} SumData */
@@ -310,7 +309,7 @@ export async function scanContracts(
         attempted = true;
         const reward = submit();
         if (!reward) throw new Error(`Answer ${JSON.stringify(answer)} rejected.`);
-        if (completed < REWARD_LIMIT) ns.tprint(`Solved ${location} (${contract.type}). Reward: ${oneLine(reward)}`);
+        ns.tprint(`Solved ${location} (${contract.type}). Reward: ${reward.replace(/\s+/g, ' ').trim()}`);
       }
       completed++;
     } catch (error) {
@@ -348,7 +347,6 @@ export async function scanContracts(
   const totals = `${preview ? 'Previewed' : 'Solved'} ${completed}. Unresolved ${unresolved}.`;
   const report = [`${status}. ${totals}`, ...details];
   if (!completed && !unresolved && !hostErrors.length) report.push('No coding contracts found.');
-  if (!preview && completed > REWARD_LIMIT) report.push(`Additional rewards omitted: ${completed - REWARD_LIMIT}.`);
   for (const [type, group] of groups) {
     report.push(`${group.count} × ${type} — ${group.example}`);
   }

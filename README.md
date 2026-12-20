@@ -28,7 +28,7 @@ After syncing, relaunch an older scheduler with your usual arguments to load ver
 | `run contract-solvers.js --preview --details HOST FILE.cct` | Inspect one example's prompt, input, remaining tries and candidate if available. Replace the host and filename with those in the report. |
 | `run contract-solvers.js --preview --details` | Print the full read-only report for every contract. This can be long. |
 
-A normal run shows up to four reward messages, counts every success and groups unresolved contracts by type. Each group shows a count and one example location. The report includes the host error count and up to three examples when part of the network is unavailable.
+A normal run shows the reward for every solved contract and groups unresolved contracts by type. Each group shows a count and one example location. The report includes the host error count and up to three examples when part of the network is unavailable.
 
 ## Reviewing scripts
 

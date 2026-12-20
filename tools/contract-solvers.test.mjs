@@ -240,14 +240,16 @@ test('detailed preview can inspect just the reported example without submitting'
   }
 });
 
-test('normal scan still submits all 88 eligible contracts with bounded reward output', async () => {
+test('normal scan prints every reward and a final count for all 88 eligible contracts', async () => {
   const files = Object.fromEntries(Array.from({ length: 88 }, (_, i) => [`sum-${i}.cct`, known([42], 'cash\nreward')]));
   const mock = game({ home: files });
   await contracts.main(mock.ns);
   assert.equal(mock.attempts.length, 88);
-  assert.equal(mock.output.length, 5);
-  assert.match(mock.output.at(-1), /Solved 88. Unresolved 0.*omitted: 84/s);
-  assert.match(mock.output[0], /cash reward/);
+  assert.equal(mock.output.length, 89);
+  for (const [index, file] of Object.keys(files).entries()) {
+    assert.equal(mock.output[index], `Solved home / ${file} (${type}). Reward: cash reward`);
+  }
+  assert.equal(mock.output.at(-1), 'Scan complete. Solved 88. Unresolved 0.');
 });
 
 test('normal scan groups 88 unresolved contracts by exact type with just one example apiece', async () => {
