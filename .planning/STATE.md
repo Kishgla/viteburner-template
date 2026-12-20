@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
-stopped_at: Scheduler v14 passed local XP eligibility tests. In-game confirmation is pending.
-last_updated: "2026-12-20T13:54:00.000Z"
+stopped_at: Scheduler v15 passed local XP fallback tests. In-game confirmation is pending.
+last_updated: "2026-12-20T13:57:33.091Z"
 last_activity: 2026-12-20
-last_activity_desc: Gated scheduler XP jobs on the current joesguns hacking requirement.
-state_head: 1dd6a074e06f585709742aad1879462e5d79a4ee
+last_activity_desc: Added n00dles as the scheduler XP fallback for joesguns.
+state_head: 170448f6f7a21d71014b840e75ec15c271cb23c4
 progress:
   total_phases: 2
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-20 — Scheduler v14 waits for the hacking level required by `joesguns` before allocating spare RAM to XP.
+Last activity: 2026-12-20 — Scheduler v15 uses `n00dles` for XP when `joesguns` is unavailable.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -62,7 +62,7 @@ See the key decisions in PROJECT.md.
 - I authorized default submission for all tested solvers, including new ones. This supersedes Phase 2's original manual submission step. I can submit manually before starting a scan and I confirm live acceptance.
 - `run contract-solvers.js` checks each exact game type before its first attempt and tries each eligible contract once per scan. Network scans continue after errors. Normal output groups unresolved files by type with a count and one example location per type.
 - The scheduler requests a read-only preview on home every ten minutes. It selects the smaller installed scanner, shows one toast and prints a solvable count only when positive. `automate.js` preserves space for it at startup. Use `run contract-solvers.js --preview --details` to see prompts, candidate answers and tries. Append a host and filename to inspect one example.
-- Scheduler v14 keeps `--xp` configured while waiting for root access and the current hacking requirement. Sharing can use all spare RAM during that wait.
+- Scheduler v15 prefers `joesguns` and falls back to `n00dles` for XP. Each target requires root access and its current hacking level. Sharing can use all spare RAM if neither qualifies.
 
 ### Pending Todos
 
@@ -98,6 +98,7 @@ Live confirmation of scheduler RAM, preview notifications, XP eligibility and th
 | 12 | Add --help and -h to the dynamic hack scheduler | 2026-12-20 | f8cbcd4 | — |
 | 13 | Launch the Matrix background with custom settings from automate.js | 2026-12-20 | 7453263 | — |
 | 14 | Prefix solvable contract notifications with INFO for the Matrix background | 2026-12-20 | 10c58ce | — |
+| 261220-87r | Use n00dles as the scheduler XP fallback for joesguns | 2026-12-20 | 170448f | [261220-87r-use-n00dles-as-the-scheduler-xp-fallback](./quick/261220-87r-use-n00dles-as-the-scheduler-xp-fallback/) |
 
 ## Deferred Items
 
@@ -107,6 +108,6 @@ Live confirmation of scheduler RAM, preview notifications, XP eligibility and th
 
 ## Session Continuity
 
-Last session: 2026-12-20 05:54
-Stopped at: Scheduler v14 passed local XP eligibility tests. In-game confirmation is pending.
+Last session: 2026-12-20 05:57
+Stopped at: Scheduler v15 passed local XP fallback tests. In-game confirmation is pending.
 Resume file: None
