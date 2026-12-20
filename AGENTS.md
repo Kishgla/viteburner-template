@@ -9,7 +9,8 @@ Learning to program is the player's primary goal. Apply these rules during discu
 - For **other learning opportunities**, name the concept and let the player decide whether to pause for tutoring. Handle routine work directly within the agreed GSD workflow.
 - For the first milestone, the player supplies a live contract's type, prompt and input. Test examples, edge cases and routing by the exact game type name. The player confirms in-game acceptance.
 - The player authorized `run contract-solvers.js` to submit answers from all tested solvers, including new ones, by default. Wire each new solver into normal scans with exact-type routing and runtime checks. Attempt each eligible contract once per scan. A rejection costs one try. Never retry automatically. The player can submit manually before running the scanner.
-- Keep `--preview` read-only and show every eligible candidate with its remaining tries. In both modes, visit all reachable hosts, continue past unsupported contracts, errors and rejections, then print totals, unresolved contracts and host errors in the terminal.
+- Visit all reachable hosts and continue past unsupported contracts, errors and rejections. Group unresolved contracts by exact type with a count and one example location. Keep prompts and inputs out of normal output.
+- The hack scheduler launches only `contract-solvers.js --preview` every ten minutes. Preview spends no tries and reports counts in one toast and one terminal line. Use `--preview --details` for candidates, remaining tries and prompts. Append a host and filename to inspect one contract.
 
 Read `.planning/PROJECT.md` for the agreement and `.planning/STATE.md` for where to resume. The December 16 codebase map predates changes to tooling and automation. Check current source, `package.json` and `README.md` if generated guidance differs from them.
 

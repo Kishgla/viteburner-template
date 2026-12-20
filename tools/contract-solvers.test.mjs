@@ -16,6 +16,7 @@ function game(files = {}) {
   const reads = [];
   const attempts = [];
   const output = [];
+  const toasts = [];
   const alerts = [];
   const ns = {
     args: [],
@@ -42,18 +43,20 @@ function game(files = {}) {
       },
     },
     tprint: (message) => output.push(message),
+    toast: (message, variant) => toasts.push({ message, variant }),
     alert: (message) => alerts.push(message),
   };
-  return { ns, scans, lists, reads, attempts, output, alerts };
+  return { ns, scans, lists, reads, attempts, output, toasts, alerts };
 }
 
-test('main reports every unsupported contract in full without spending a try', async () => {
+test('detailed preview reports every unsupported contract in full without spending a try', async () => {
   const mock = game({
     home: { 'ignore.cct.bak': unknown },
     alpha: { 'first.cct': unknown, 'later.cct': unknown },
     beta: { 'other.cct': unknown },
   });
   assert.equal(typeof contracts.main, 'function');
+  mock.ns.args = ['--preview', '--details'];
   await contracts.main(mock.ns);
   assert.deepEqual(mock.reads, [
     ['alpha', 'first.cct'],
@@ -63,7 +66,7 @@ test('main reports every unsupported contract in full without spending a try', a
   assert.deepEqual(mock.attempts, []);
   assert.deepEqual(mock.alerts, []);
   const report = mock.output.join('\n');
-  assert.match(report, /Solved 0\. Unresolved 3\./);
+  assert.match(report, /Previewed 0\. Unresolved 3\./);
   assert.equal(report.match(/no tested solver/gi).length, 3);
   for (const [host, file] of mock.reads) assert.ok(report.includes(`${host} / ${file}`));
   for (const detail of [
@@ -137,7 +140,7 @@ test('duplicate listings and network cycles never repeat a host and filename pai
   ]);
 });
 
-test('a failed try count retains the prompt and allows later submissions', async () => {
+test('a failed try count identifies the file and allows later submissions', async () => {
   const bad = {
     ...known([0]),
     numTriesRemaining() {
@@ -147,7 +150,7 @@ test('a failed try count retains the prompt and allows later submissions', async
   const mock = game({ home: { 'bad.cct': bad, 'later.cct': known([42]) } });
   await contracts.main(mock.ns);
   assert.deepEqual(mock.attempts, [['home', 'later.cct', 42]]);
-  assert.match(mock.output.at(-1), /bad\.cct.*tries missing.*Tries remaining: unavailable.*Input: \[0\]/s);
+  assert.match(mock.output.at(-1), /bad\.cct.*tries missing.*Tries remaining: unavailable/s);
 });
 
 test('a broken description cannot hide another contract beyond the first hop', async () => {
@@ -162,8 +165,10 @@ test('a broken description cannot hide another contract beyond the first hop', a
   const mock = game({ home: { 'broken.cct': broken }, beta: { 'deep.cct': known([42]) } });
   const links = { home: ['alpha'], alpha: ['home', 'beta'], beta: ['alpha'] };
   mock.ns.scan = (host) => links[host];
+  mock.ns.args = ['--preview', '--details'];
   await contracts.main(mock.ns);
-  assert.deepEqual(mock.attempts, [['beta', 'deep.cct', 42]]);
+  assert.deepEqual(mock.attempts, []);
+  assert.match(mock.output[0], /deep\.cct.*Candidate: 42/s);
   assert.match(mock.output.at(-1), /Unresolved 1.*broken\.cct.*No tested solver.*cannot format/s);
 });
 
@@ -191,6 +196,80 @@ function waysContract(data) {
   return { ...known(data, 'ways reward'), type: waysType, description: 'Count the sums.' };
 }
 
+test('compact preview reports 88 contracts in one toast and one line with no attempts', async () => {
+  const files = Object.fromEntries(Array.from({ length: 87 }, (_, i) => [`unknown-${i}.cct`, unknown]));
+  const mock = game({ home: files, beta: { 'ready.cct': known([42]) } });
+  mock.ns.args = ['--preview'];
+  await contracts.main(mock.ns);
+  assert.equal(mock.reads.length, 88);
+  assert.deepEqual(mock.attempts, []);
+  assert.equal(mock.output.length, 1);
+  assert.equal(mock.toasts.length, 1);
+  assert.equal(mock.toasts[0].message, mock.output[0]);
+  assert.match(mock.output[0], /88 found.*1 ready.*87 unresolved/);
+  assert.doesNotMatch(mock.output[0], /[\r\n]|\.cct|Input:|Candidate:/);
+});
+
+test('compact preview also notifies once on empty and incomplete scans', async () => {
+  for (const incomplete of [false, true]) {
+    const mock = game();
+    mock.ns.args = ['--preview'];
+    if (incomplete)
+      mock.ns.scan = () => {
+        throw new Error('unreachable');
+      };
+    await contracts.main(mock.ns);
+    assert.deepEqual(mock.attempts, []);
+    assert.equal(mock.output.length, 1);
+    assert.deepEqual(mock.toasts, [{ message: mock.output[0], variant: incomplete ? 'warning' : 'info' }]);
+    assert.match(mock.output[0], /0 found.*0 ready.*0 unresolved/);
+    assert.ok(mock.output[0].includes(incomplete ? '1 host error' : '0 host errors'));
+  }
+});
+
+test('detailed preview can inspect just the reported example without submitting', async () => {
+  const mock = game({ home: { 'other.cct': known([42]) }, alpha: { 'example.cct': unknown } });
+  mock.ns.args = ['--preview', '--details', 'alpha', 'example.cct'];
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.reads, [['alpha', 'example.cct']]);
+  assert.deepEqual(mock.attempts, []);
+  assert.deepEqual(mock.toasts, []);
+  const report = mock.output.join('\n');
+  for (const detail of ['alpha / example.cct', unknown.description, String(unknown.data), 'Tries remaining: 3']) {
+    assert.ok(report.includes(detail));
+  }
+});
+
+test('normal scan still submits all 88 eligible contracts with bounded reward output', async () => {
+  const files = Object.fromEntries(Array.from({ length: 88 }, (_, i) => [`sum-${i}.cct`, known([42], 'cash\nreward')]));
+  const mock = game({ home: files });
+  await contracts.main(mock.ns);
+  assert.equal(mock.attempts.length, 88);
+  assert.equal(mock.output.length, 5);
+  assert.match(mock.output.at(-1), /Solved 88. Unresolved 0.*omitted: 84/s);
+  assert.match(mock.output[0], /cash reward/);
+});
+
+test('normal scan groups 88 unresolved contracts by exact type with just one example apiece', async () => {
+  const files = Object.fromEntries(Array.from({ length: 86 }, (_, i) => [`square-${i}.cct`, unknown]));
+  const other = { ...unknown, type: 'Total Ways to Sum', data: 8 };
+  const mock = game({
+    home: { ...files, 'sum.cct': other },
+    alpha: { 'extra.cct': other },
+    beta: { 'ok.cct': waysContract(playerWays) },
+  });
+  await contracts.main(mock.ns);
+  assert.equal(mock.reads.length, 89);
+  assert.deepEqual(mock.attempts, [['beta', 'ok.cct', 3]]);
+  const report = mock.output.at(-1);
+  assert.match(report, /Solved 1\. Unresolved 88/);
+  assert.match(report, /86 × Square Root.*home \/ square-0\.cct/);
+  assert.match(report, /2 × Total Ways to Sum.*home \/ sum\.cct/);
+  assert.equal(report.match(/\.cct/g).length, 2);
+  assert.doesNotMatch(report, /Input:|First line|123456789|extra\.cct/);
+  assert.deepEqual(mock.toasts, []);
+});
+
 test('main submits 16 once for the player triangle on hong-fang-tea', async () => {
   const file = 'contract-n7AoFe.cct';
   const host = 'hong-fang-tea';
@@ -203,12 +282,12 @@ test('main submits 16 once for the player triangle on hong-fang-tea', async () =
   assert.match(mock.output.join('\n'), /path reward.*Solved 1/s);
 });
 
-test('preview shows the player triangle and candidate without spending any of the 10 tries', async () => {
+test('detailed preview shows the player triangle and candidate without spending any of the 10 tries', async () => {
   let tries = 10;
   const contract = { ...pathContract(playerPath), numTriesRemaining: () => tries, submit: () => --tries };
   const mock = game({ 'hong-fang-tea': { 'contract-n7AoFe.cct': contract, 'later.cct': known([42]) } });
   mock.ns.scan = () => ['hong-fang-tea'];
-  mock.ns.args = ['--preview'];
+  mock.ns.args = ['--preview', '--details'];
   await contracts.main(mock.ns);
   assert.deepEqual(mock.reads, [
     ['hong-fang-tea', 'contract-n7AoFe.cct'],
@@ -291,12 +370,12 @@ test('main submits the sigma-cosmetics answer once and continues after the rewar
   assert.match(mock.output.join('\n'), /ways reward.*cash.*Solved 2/s);
 });
 
-test('--preview shows the sigma-cosmetics answer and leaves all ten tries intact', async () => {
+test('detailed preview shows the sigma-cosmetics answer and leaves all ten tries intact', async () => {
   let tries = 10;
   const first = { ...waysContract(sigmaWays), numTriesRemaining: () => tries, submit: () => --tries };
   const mock = game({ 'sigma-cosmetics': { 'contract-yyuQ27.cct': first, 'later.cct': known([42]) } });
   mock.ns.scan = () => ['sigma-cosmetics'];
-  mock.ns.args = ['--preview'];
+  mock.ns.args = ['--preview', '--details'];
   await contracts.main(mock.ns);
   assert.deepEqual(mock.reads, [
     ['sigma-cosmetics', 'contract-yyuQ27.cct'],
@@ -521,7 +600,8 @@ test('either failed Total Ways to Sum II check skips only that type for the rest
       ['home', 'later.cct', 0],
     ]);
     assert.equal(mock.reads.length, 4);
-    assert.match(mock.output.at(-1), /Unresolved 2.*ways\.cct.*check failed.*more\.cct.*check failed/is);
+    assert.match(mock.output.at(-1), /Unresolved 2.*2 × Total Ways to Sum II.*ways\.cct.*check failed/is);
+    assert.doesNotMatch(mock.output.at(-1), /more\.cct/);
   }
 });
 
@@ -649,14 +729,24 @@ test('malformed colorings are skipped even when solver checks pass', async () =>
 });
 
 test('unknown arguments cannot accidentally spend a try', async () => {
-  const mock = game({ home: { 'sum.cct': known([42]) } });
-  mock.ns.args = ['--preveiw'];
-  await contracts.main(mock.ns);
-  assert.deepEqual(mock.attempts, []);
-  assert.match(mock.output[0], /usage.*--preview/i);
+  for (const args of [
+    ['--preveiw'],
+    ['--details'],
+    ['--preview', '--preview'],
+    ['--preview', '--details', 'home'],
+    ['--preview', '--details', 'home', 'not-a-contract.txt'],
+    ['--preview', '--details', 'home', 'sum.cct', 'extra'],
+  ]) {
+    const mock = game({ home: { 'sum.cct': known([42]) } });
+    mock.ns.args = args;
+    await contracts.main(mock.ns);
+    assert.deepEqual(mock.attempts, []);
+    assert.deepEqual(mock.reads, []);
+    assert.match(mock.output[0], /usage.*--preview/i);
+  }
 });
 
-test('--preview prints graph and subarray candidates without spending a try', async () => {
+test('detailed preview prints graph and subarray candidates without spending a try', async () => {
   for (const contract of [graph(disconnected), graph(triangle), known([0])]) {
     let tries = 4;
     const first = {
@@ -665,7 +755,7 @@ test('--preview prints graph and subarray candidates without spending a try', as
       submit: () => --tries,
     };
     const mock = game({ alpha: { 'color.cct': first, 'later.cct': known([42]) } });
-    mock.ns.args = ['--preview'];
+    mock.ns.args = ['--preview', '--details'];
     await contracts.main(mock.ns);
     assert.deepEqual(mock.reads, [
       ['alpha', 'color.cct'],
@@ -703,7 +793,7 @@ test('both modes finish local and remote work before reporting unsupported contr
       alpha: { 'other.cct': unknown },
       beta: { 'two.cct': known([42], 'reward two') },
     });
-    if (preview) mock.ns.args = ['--preview'];
+    if (preview) mock.ns.args = ['--preview', '--details'];
     await contracts.scanContracts(mock.ns, fixture);
     assert.deepEqual(
       mock.attempts,
@@ -719,7 +809,9 @@ test('both modes finish local and remote work before reporting unsupported contr
     assert.deepEqual(mock.alerts, []);
     const report = mock.output.join('\n');
     assert.match(report, preview ? /Candidate: 0.*Candidate: 42.*Previewed 2/s : /reward one.*reward two.*Solved 2/s);
-    assert.match(report, /Unresolved 2.*home \/ help\.cct.*Square Root.*alpha \/ other\.cct.*Square Root/s);
+    if (preview)
+      assert.match(report, /Unresolved 2.*home \/ help\.cct.*Square Root.*alpha \/ other\.cct.*Square Root/s);
+    else assert.match(report, /Unresolved 2.*2 × Square Root.*home \/ help\.cct/s);
   }
 });
 
@@ -755,7 +847,7 @@ test('a bad check, solver exception, invalid result or exhausted contract leaves
     assert.deepEqual(mock.attempts, [['home', 'later.cct', 0]]);
     assert.deepEqual(mock.alerts, []);
     assert.match(mock.output.at(-1), expected);
-    assert.match(mock.output.at(-1), /Input: \[42\]/);
+    assert.doesNotMatch(mock.output.at(-1), /Input:/);
   }
 });
 
@@ -786,7 +878,7 @@ for (const [contract, answer] of [
     assert.match(mock.output.at(-1), /Solved 1.*Unresolved 1.*rejected.*Tries remaining: 1/s);
   });
 
-  test(`a ${contract.type} attempt that throws or consumes the last try retains the prompt and continues`, async () => {
+  test(`a ${contract.type} attempt that throws or consumes the last try reports the failure and continues`, async () => {
     for (const throws of [true, false]) {
       let consumed = false;
       const last = {
@@ -813,7 +905,8 @@ for (const [contract, answer] of [
       assert.match(report, /unavailable after submission/);
       if (throws) assert.match(report, /cannot submit/);
       else assert.ok(report.includes(`Answer ${JSON.stringify(answer)} rejected`));
-      assert.ok(report.includes(last.description));
+      assert.ok(report.includes(last.type));
+      assert.ok(!report.includes(last.description));
     }
   });
 }

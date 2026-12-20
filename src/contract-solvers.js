@@ -1,8 +1,10 @@
 /**
  * run contract-solvers.js submits each tested answer once per scan, including Total Ways to Sum II.
  * Submit manually before running the scanner if desired. A rejection costs one try.
- * Scan all reachable hosts, then report unresolved contracts and host errors in the terminal.
- * run contract-solvers.js --preview prints all candidates and remaining tries without submitting.
+ * Show up to four rewards, then group unresolved contracts by type with one example location.
+ * run contract-solvers.js --preview gives a one-line summary and a toast without submitting.
+ * run contract-solvers.js --preview --details shows prompts, inputs, candidates and remaining tries.
+ * Append a host and filename to --preview --details to inspect just one contract.
  * Use `node --watch tools/check-subarray.mjs` to test edits without spending tries.
  * @param {NS} ns
  */
@@ -14,6 +16,7 @@ const SUBARRAY = 'Subarray with Maximum Sum';
 const GRAPH = 'Proper 2-Coloring of a Graph';
 const TRIANGLE = 'Minimum Path Sum in a Triangle';
 const SUM_II = 'Total Ways to Sum II';
+const REWARD_LIMIT = 4;
 
 /** @typedef {[number, [number, number][]]} GraphData */
 /** @typedef {[number, number[]]} SumData */
@@ -186,7 +189,29 @@ function verifySubarray(solve) {
 }
 
 /**
- * The Set iterator visits newly added hosts in insertion order and ignores duplicates.
+ * Visit newly discovered hosts in order, even when a neighbor's contract list is unavailable.
+ * @param {NS} ns
+ * @param {string[]} hostErrors
+ */
+function* findContracts(ns, hostErrors) {
+  const hosts = new Set(['home']);
+  for (const host of hosts) {
+    try {
+      for (const neighbor of ns.scan(host)) hosts.add(neighbor);
+    } catch (error) {
+      hostErrors.push(`${host} — Could not scan neighbors. ${error}`);
+    }
+    try {
+      for (const file of new Set(ns.ls(host, '.cct'))) {
+        if (file.endsWith('.cct')) yield { host, file };
+      }
+    } catch (error) {
+      hostErrors.push(`${host} — Could not list contracts. ${error}`);
+    }
+  }
+}
+
+/**
  * @param {NS} ns
  * @param {typeof subarrayWithMaximumSum} [solve] Substitute a fixture for local scanner tests.
  * @param {typeof proper2ColoringOfAGraph} [solveGraph] Substitute a graph solver for local scanner tests.
@@ -200,13 +225,12 @@ export async function scanContracts(
   solveTriangle = SOLVERS[TRIANGLE],
   solveSumII = SOLVERS[SUM_II],
 ) {
-  const args = ns.args ?? [];
-  const preview = args.length === 1 && args[0] === '--preview';
-  if (args.length && !preview) {
-    ns.tprint('Usage: run contract-solvers.js [--preview]');
+  const options = scanOptions(ns.args ?? []);
+  if (!options) {
+    ns.tprint('Usage: run contract-solvers.js [--preview [--details [host file.cct]]]');
     return;
   }
-  const hosts = new Set(['home']);
+  const { preview, detailed, selected } = options;
   // Only exact game types with a runtime check can spend a try.
   const checks = {
     [SUBARRAY]: () => verifySubarray(solve),
@@ -261,67 +285,98 @@ export async function scanContracts(
     throw new Error(`Missing scanner for ${type}. No attempt made.`);
   }
 
-  const unresolved = [];
+  /** @type {Map<string, {count: number, example: string}>} */
+  const groups = new Map();
+  /** @type {string[]} */
   const hostErrors = [];
+  const details = [];
+  let unresolved = 0;
   let completed = 0;
-  for (const host of hosts) {
-    // Listing files and discovering neighbors can fail independently.
+  const locations = selected ? [selected] : findContracts(ns, hostErrors);
+  for (const { host, file } of locations) {
+    const location = `${host} / ${file}`;
+    let contract;
+    let tries;
+    let attempted = false;
     try {
-      for (const neighbor of ns.scan(host)) hosts.add(neighbor);
+      contract = ns.codingcontract.getContract(file, host);
+      tries = contract.numTriesRemaining();
+      if (!Number.isInteger(tries) || tries <= 0) throw new Error('No tries remaining.');
+      const { answer, submit } = await prepareAnswer(contract);
+      if (detailed) {
+        const description = describeContract(contract, tries);
+        ns.tprint(`Preview for manual submission at ${location}\n${description}\nCandidate: ${JSON.stringify(answer)}`);
+      } else if (!preview) {
+        attempted = true;
+        const reward = submit();
+        if (!reward) throw new Error(`Answer ${JSON.stringify(answer)} rejected.`);
+        if (completed < REWARD_LIMIT) ns.tprint(`Solved ${location} (${contract.type}). Reward: ${oneLine(reward)}`);
+      }
+      completed++;
     } catch (error) {
-      hostErrors.push(`${host} — Could not scan neighbors. ${error}`);
-    }
-    let files;
-    try {
-      files = new Set(ns.ls(host, '.cct'));
-    } catch (error) {
-      hostErrors.push(`${host} — Could not list contracts. ${error}`);
-      continue;
-    }
-
-    for (const file of files) {
-      if (!file.endsWith('.cct')) continue;
-      const location = `${host} / ${file}`;
-      let contract;
-      let tries;
-      let attempted = false;
-      try {
-        contract = ns.codingcontract.getContract(file, host);
-        tries = contract.numTriesRemaining();
-        if (!Number.isInteger(tries) || tries <= 0) throw new Error('No tries remaining.');
-        const { answer, submit } = await prepareAnswer(contract);
-        if (preview) {
-          const details = describeContract(contract, tries);
-          ns.tprint(`Preview for manual submission at ${location}\n${details}\nCandidate: ${JSON.stringify(answer)}`);
-        } else {
-          attempted = true;
-          const reward = submit();
-          if (!reward) throw new Error(`Answer ${JSON.stringify(answer)} rejected.`);
-          ns.tprint(`Solved ${location} (${contract.type}). Reward: ${reward}`);
+      unresolved++;
+      if (preview && !detailed) continue;
+      if (attempted && contract) {
+        try {
+          tries = contract.numTriesRemaining();
+        } catch {
+          // The contract can disappear after the last attempt.
+          tries = 'unavailable after submission';
         }
-        completed++;
-      } catch (error) {
-        if (attempted && contract) {
-          try {
-            tries = contract.numTriesRemaining();
-          } catch {
-            // The contract can disappear after the last attempt.
-            tries = 'unavailable after submission';
-          }
-        }
-        const reason = error instanceof Error ? error.message : String(error);
-        const details = contract ? '\n' + describeContract(contract, tries ?? 'unavailable') : '';
-        unresolved.push(`${location} — ${attempted ? 'Submission failed. ' : ''}${reason}${details}`);
+      }
+      const reason = error instanceof Error ? error.message : String(error);
+      const message = `${location} — ${attempted ? 'Submission failed. ' : ''}${reason}`;
+      if (detailed) {
+        details.push(contract ? `${message}\n${describeContract(contract, tries ?? 'unavailable')}` : message);
+      } else {
+        const type = contract?.type ?? 'Unreadable contract';
+        const group = groups.get(type);
+        if (group) group.count++;
+        else groups.set(type, { count: 1, example: `${oneLine(message)}  Tries remaining: ${tries ?? 'unavailable'}` });
       }
     }
   }
 
+  if (preview && !detailed) {
+    const errors = `${hostErrors.length} host error${hostErrors.length === 1 ? '' : 's'}`;
+    const summary = `Contract preview | ${completed + unresolved} found | ${completed} ready | ${unresolved} unresolved | ${errors}`;
+    ns.tprint(summary);
+    ns.toast(summary, hostErrors.length ? 'warning' : 'info');
+    return;
+  }
   const status = hostErrors.length ? 'Scan incomplete' : 'Scan complete';
-  const totals = `${preview ? 'Previewed' : 'Solved'} ${completed}. Unresolved ${unresolved.length}.`;
-  const report = [`${status}. ${totals}`, ...unresolved];
-  if (!completed && !unresolved.length && !hostErrors.length) report.push('No coding contracts found.');
-  if (hostErrors.length) report.push(`Host errors (${hostErrors.length})\n${hostErrors.join('\n')}`);
-  ns.tprint(report.join('\n\n'));
+  const totals = `${preview ? 'Previewed' : 'Solved'} ${completed}. Unresolved ${unresolved}.`;
+  const report = [`${status}. ${totals}`, ...details];
+  if (!completed && !unresolved && !hostErrors.length) report.push('No coding contracts found.');
+  if (!preview && completed > REWARD_LIMIT) report.push(`Additional rewards omitted: ${completed - REWARD_LIMIT}.`);
+  for (const [type, group] of groups) {
+    report.push(`${group.count} × ${type} — ${group.example}`);
+  }
+  if (groups.size) report.push('Inspect one: run contract-solvers.js --preview --details <host> <file>');
+  if (hostErrors.length) {
+    report.push(`Host errors (${hostErrors.length})`, ...(detailed ? hostErrors : hostErrors.slice(0, 3).map(oneLine)));
+  }
+  ns.tprint(report.join(detailed ? '\n\n' : '\n'));
+}
+
+/** @param {NS['args']} args */
+function scanOptions(args) {
+  if (!args.length) return { preview: false, detailed: false, selected: null };
+  const [mode, format, host, file] = args;
+  if (mode !== '--preview') return null;
+  if (args.length === 1) return { preview: true, detailed: false, selected: null };
+  if (format !== '--details') return null;
+  if (args.length === 2) return { preview: true, detailed: true, selected: null };
+  if (args.length !== 4 || typeof host !== 'string' || !host || typeof file !== 'string' || !file.endsWith('.cct')) {
+    return null;
+  }
+  return { preview: true, detailed: true, selected: { host, file } };
+}
+
+/** @param {string} text */
+function oneLine(text) {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > 140 ? line.slice(0, 137) + '...' : line;
 }
 
 /**

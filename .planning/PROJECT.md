@@ -46,9 +46,9 @@ Earlier sessions used a tutor-only rule. I now want coding agents to handle rout
 
 The December 16 codebase map predates changes to the launcher, scheduler, darknet and validation tooling. Check current source and `package.json` when planning.
 
-By default, `run contract-solvers.js` submits answers from all tested solvers, including new ones. Each exact game type must pass its runtime checks before its first attempt in a scan. The scanner attempts each eligible contract once per scan. I can submit manually before running the scanner or use `run contract-solvers.js --preview` to see every eligible candidate and its remaining tries without submitting.
+By default, `run contract-solvers.js` submits answers from all tested solvers, including new ones. Each exact game type must pass its runtime checks before its first attempt in a scan. The scanner attempts each eligible contract once per scan. I can submit manually before running the scanner.
 
-Both modes visit all reachable hosts and continue past unsupported contracts, errors and rejections. At the end, the terminal shows totals, unresolved contracts and host errors.
+Network scans visit all reachable hosts and continue past unsupported contracts, errors and rejections. Normal runs group unresolved contracts by type with a count and one example location. The hack scheduler launches a read-only `--preview` every ten minutes. It shows counts in one toast and one terminal line. I can run `contract-solvers.js --preview --details` to see prompts, candidates and remaining tries, optionally specifying a host and filename to inspect a single contract.
 
 ## Constraints
 
@@ -73,4 +73,4 @@ After each phase, move verified requirements to Validated with a phase reference
 After each milestone, review every section, check that learning still drives priorities, revisit exclusions and update the project context with the current game and codebase.
 
 ---
-*Last updated: 2026-12-19 to record full scans and reporting of unresolved contracts*
+*Last updated: 2026-12-19 to record scheduled previews and compact reports*
