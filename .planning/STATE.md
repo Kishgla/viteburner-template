@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
-stopped_at: Scheduler v15 passed local XP fallback tests. In-game confirmation is pending.
-last_updated: "2026-12-20T13:57:33.091Z"
+stopped_at: Hacknet spending limits passed local tests. In-game confirmation is pending.
+last_updated: "2026-12-20T14:04:42.771Z"
 last_activity: 2026-12-20
-last_activity_desc: Added n00dles as the scheduler XP fallback for joesguns.
-state_head: 170448f6f7a21d71014b840e75ec15c271cb23c4
+last_activity_desc: Limited Hacknet reinvestment to its own unspent earnings after one starter node.
+state_head: f2f8d208630e83e65d72bccfa66f7e8fdf6b77ec
 progress:
   total_phases: 2
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-20 — Scheduler v15 uses `n00dles` for XP when `joesguns` is unavailable.
+Last activity: 2026-12-20 — Hacknet now recovers its starter cost and pays for later purchases from its own earnings.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -63,6 +63,7 @@ See the key decisions in PROJECT.md.
 - `run contract-solvers.js` checks each exact game type before its first attempt and tries each eligible contract once per scan. Network scans continue after errors. Normal output groups unresolved files by type with a count and one example location per type.
 - The scheduler requests a read-only preview on home every ten minutes. It selects the smaller installed scanner, shows one toast and prints a solvable count only when positive. `automate.js` preserves space for it at startup. Use `run contract-solvers.js --preview --details` to see prompts, candidate answers and tries. Append a host and filename to inspect one example.
 - Scheduler v15 prefers `joesguns` and falls back to `n00dles` for XP. Each target requires root access and its current hacking level. Sharing can use all spare RAM if neither qualifies.
+- The player chose one automatic Hacknet starter node. Further purchases use the smaller of 10% of current cash per second and unspent Hacknet cash earnings since the last install. Starter and manual costs count.
 
 ### Pending Todos
 
@@ -99,6 +100,7 @@ Live confirmation of scheduler RAM, preview notifications, XP eligibility and th
 | 13 | Launch the Matrix background with custom settings from automate.js | 2026-12-20 | 7453263 | — |
 | 14 | Prefix solvable contract notifications with INFO for the Matrix background | 2026-12-20 | 10c58ce | — |
 | 261220-87r | Use n00dles as the scheduler XP fallback for joesguns | 2026-12-20 | 170448f | [261220-87r-use-n00dles-as-the-scheduler-xp-fallback](./quick/261220-87r-use-n00dles-as-the-scheduler-xp-fallback/) |
+| 261220-8cv | Limit Hacknet spending to earned income after one starter node | 2026-12-20 | f2f8d20 | [261220-8cv-limit-hacknet-automation-spending-to-ear](./quick/261220-8cv-limit-hacknet-automation-spending-to-ear/) |
 
 ## Deferred Items
 
@@ -108,6 +110,6 @@ Live confirmation of scheduler RAM, preview notifications, XP eligibility and th
 
 ## Session Continuity
 
-Last session: 2026-12-20 05:57
-Stopped at: Scheduler v15 passed local XP fallback tests. In-game confirmation is pending.
+Last session: 2026-12-20 06:04
+Stopped at: Hacknet spending limits passed local tests. In-game confirmation is pending.
 Resume file: None
