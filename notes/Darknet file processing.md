@@ -1,5 +1,7 @@
 # Darknet file processing
 
+The game requires `DarkscapeNavigator.exe` on `home` to unlock the darknet API. Until you buy it through the TOR router, `run automate.js` skips the locked service and a direct launch on home prints an unlock hint and exits. Neither script makes the purchase. After buying it, rerun the launcher or start the agent directly.
+
 Run `run darknet-agent.js` on `home`. The [agent](../src/darknet-agent.js) starts a worker on `darkweb` if needed and stays on `home` to collect reports. A second home launch reports the manager's PID and exits. If `darkweb` is unavailable at startup, the manager can still collect reports from existing workers.
 
 ## Cache rewards

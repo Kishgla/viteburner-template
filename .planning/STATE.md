@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
-stopped_at: The player explained both Vigenère wraparounds and confirmed nine in-game solves.
-last_updated: "2026-12-20T12:42:01.516Z"
+stopped_at: The darknet startup checks passed locally. In-game confirmation is pending.
+last_updated: "2026-12-20T12:50:33.283Z"
 last_activity: 2026-12-20
-last_activity_desc: Recorded the player's explanation and nine confirmed Vigenère solves.
-state_head: 750601b1187e4459ad291ee5eb70962caffb9763
+last_activity_desc: Skip the locked darknet service before its first API call on home.
+state_head: a27e667d94527acb8f3633d7d8c55cc668761602
 progress:
   total_phases: 2
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-20 — The player confirmed nine Vigenère solves after explaining both uses of modulo.
+Last activity: 2026-12-20 — [Fixed startup before the darknet API is unlocked](./debug/resolved/dnet-startup.md).
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -103,6 +103,6 @@ Live confirmation of scheduler v13 RAM and notifications remains pending.
 
 ## Session Continuity
 
-Last session: 2026-12-20 04:41
-Stopped at: The player explained both Vigenère wraparounds and confirmed nine in-game solves.
+Last session: 2026-12-20 04:50
+Stopped at: The darknet startup checks passed locally. In-game confirmation is pending.
 Resume file: None
