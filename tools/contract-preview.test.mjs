@@ -86,6 +86,23 @@ test('a single checker reports all ready contracts across hosts without submitti
   assert.deepEqual(result.lines, ['2 solvable contracts.']);
 });
 
+test('both previews count only eligible Vigenère contracts and stay quiet when none are ready', async (t) => {
+  const cipher = { type: 'Encryption II: Vigenère Cipher', data: ['DASHBOARD', 'LINUX'], numTriesRemaining: () => 10 };
+  const skipped = {
+    'alias.cct': { ...cipher, type: 'Encryption II: Vigenere Cipher' },
+    'invalid.cct': { ...cipher, data: ['R', ''] },
+    'expired.cct': { ...cipher, numTriesRemaining: () => 0 },
+  };
+  const none = await preview(t, { home: skipped });
+  assert.deepEqual(none.lines, []);
+  assert.match(none.toasts[0][0], /3 found \| 0 ready \| 3 unresolved/);
+
+  const one = await preview(t, { home: skipped, syscore: { 'ready.cct': cipher } });
+  assert.equal(one.launches, 1);
+  assert.deepEqual(one.lines, ['1 solvable contract.']);
+  assert.match(one.toasts[0][0], /4 found \| 1 ready \| 3 unresolved/);
+});
+
 test('discovery errors survive the handoff without hiding a later candidate', async (t) => {
   const result = await preview(t, {
     home: { 'missing.cct': new Error('cannot read type') },

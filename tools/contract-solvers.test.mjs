@@ -423,6 +423,85 @@ test('normal scan submits one uppercase string for syscore and shows its reward'
   for (const text of [...syscoreInput, contract.description]) assert.ok(!mock.output.join('\n').includes(text));
 });
 
+test('targeted syscore preview shows the prompt and candidate without spending any of ten tries', async () => {
+  let tries = 10;
+  const contract = { ...vigenereContract(syscoreInput), numTriesRemaining: () => tries, submit: () => --tries };
+  const mock = game({ syscore: { [syscoreFile]: contract, 'other.cct': known([42]) } });
+  mock.ns.args = ['--preview', '--details', 'syscore', syscoreFile];
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.reads, [['syscore', syscoreFile]]);
+  assert.deepEqual(mock.attempts, []);
+  assert.equal(tries, 10);
+  const report = mock.output.join('\n');
+  for (const detail of [
+    `syscore / ${syscoreFile}`,
+    vigenereType,
+    contract.description,
+    JSON.stringify(syscoreInput),
+    'Tries remaining: 10',
+    `Candidate: ${JSON.stringify(syscoreCiphertext)}`,
+  ]) {
+    assert.ok(report.includes(detail), report);
+  }
+});
+
+test('malformed Vigenère pairs and exhausted tries leave the next cipher eligible', async () => {
+  const malformed = [
+    null,
+    'AB',
+    ['A'],
+    ['A', 'B', 'C'],
+    ['', 'K'],
+    ['R', ''],
+    [42, 'K'],
+    ['R', null],
+    ['a', 'K'],
+    ['R', 'k'],
+    ['A B', 'K'],
+    ['R', 'K1'],
+  ];
+  const files = {};
+  for (const [index, data] of malformed.entries()) {
+    assert.equal(await contracts.solveContract(vigenereType, data), null);
+    files[`bad-${index}.cct`] = vigenereContract(data);
+  }
+  files['expired.cct'] = { ...vigenereContract(syscoreInput), numTriesRemaining: () => 0 };
+  files['later.cct'] = vigenereContract(syscoreInput);
+  const mock = game({ home: files });
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.attempts, [['home', 'later.cct', syscoreCiphertext]]);
+  assert.match(mock.output.at(-1), /Invalid Vigenère input or answer/);
+});
+
+test('either failed Vigenère check skips only that type across hosts for the rest of the scan', async (t) => {
+  for (const [answer, expectedCalls] of [
+    ['X', 1],
+    ['B', 2],
+  ]) {
+    const mock = game({
+      home: { 'first.cct': vigenereContract(syscoreInput) },
+      beta: { 'second.cct': vigenereContract(['AZ', 'A']), 'later.cct': known([42]) },
+    });
+    const solve = t.mock.fn(() => answer);
+    await contracts.scanContracts(mock.ns, fixture, undefined, undefined, undefined, solve);
+    assert.equal(solve.mock.callCount(), expectedCalls);
+    assert.deepEqual(mock.attempts, [['beta', 'later.cct', 42]]);
+    assert.match(mock.output.at(-1), /2 × Encryption II: Vigenère Cipher.*first\.cct.*check failed/);
+  }
+});
+
+test('invalid Vigenère answers after passing checks skip only the affected file', async () => {
+  for (const bad of [null, 1, ['A', 'Z'], 'A', 'AAA', 'az', 'A!']) {
+    const mock = game({
+      home: { 'bad.cct': vigenereContract(['AZ', 'A']), 'later.cct': vigenereContract(syscoreInput) },
+    });
+    const solve = (input) => (input[0] === 'AZ' ? bad : contracts.encryptionIIVigenereCipher(input));
+    await contracts.scanContracts(mock.ns, fixture, undefined, undefined, undefined, solve);
+    assert.deepEqual(mock.attempts, [['home', 'later.cct', syscoreCiphertext]]);
+    assert.match(mock.output.at(-1), /Invalid Vigenère input or answer/);
+  }
+});
+
 test('Total Ways to Sum II preserves input across repeated calls and routes a zero answer', async () => {
   for (const [data, expected] of [
     [playerWays, 3],
@@ -636,29 +715,33 @@ test('mixed scans check each type once and submit each answer in file order', as
     ['path.cct', pathContract(playerPath), 16],
     ['graph.cct', graph(triangle), []],
     ['ways.cct', waysContract(playerWays), 3],
+    ['cipher.cct', vigenereContract(syscoreInput), syscoreCiphertext],
     ['sum.cct', known([42]), 42],
     ['zero.cct', pathContract([[0]]), 0],
     ['another.cct', known([0]), 0],
     ['none.cct', waysContract([2, [3, 4, 5]]), 0],
     ['single.cct', graph([1, []]), [0]],
+    ['short.cct', vigenereContract(['AZ', 'A']), 'AZ'],
   ];
   for (const order of [entries, entries.toReversed()]) {
     const mock = game({ home: Object.fromEntries(order) });
-    const calls = [0, 0, 0, 0];
-    const solvers = [type, graphType, pathType, waysType].map((name, index) => (input) => {
+    const calls = [0, 0, 0, 0, 0];
+    const solvers = [type, graphType, pathType, waysType, vigenereType].map((name, index) => (input) => {
       calls[index]++;
       return contracts.SOLVERS[name](input);
     });
     await contracts.scanContracts(mock.ns, ...solvers);
-    assert.deepEqual(calls, [6, 4, 4, 4]); // Two files per type, plus four subarray checks and two per other type.
+    assert.deepEqual(calls, [6, 4, 4, 4, 4]); // Two files per type, plus four subarray checks and two per other type.
     assert.deepEqual(
       mock.attempts,
       order.map(([file, , answer]) => ['home', file, answer]),
     );
     assert.deepEqual(mock.alerts, []);
     const report = mock.output.join('\n');
-    for (const reward of ['cash', 'graph reward', 'path reward', 'ways reward']) assert.ok(report.includes(reward));
-    assert.match(mock.output.at(-1), /Solved 8/);
+    for (const reward of ['cash', 'graph reward', 'path reward', 'ways reward', 'cipher reward']) {
+      assert.ok(report.includes(reward));
+    }
+    assert.match(mock.output.at(-1), /Solved 10/);
   }
 });
 
@@ -938,6 +1021,7 @@ for (const [contract, answer] of [
   [graph(triangle), []],
   [pathContract(playerPath), 16],
   [waysContract(playerWays), 3],
+  [vigenereContract(syscoreInput), syscoreCiphertext],
 ]) {
   test(`a rejected ${contract.type} answer is never retried and the report shows remaining tries`, async () => {
     let tries = 2;
@@ -960,7 +1044,7 @@ for (const [contract, answer] of [
     assert.match(mock.output.at(-1), /Solved 1.*Unresolved 1.*rejected.*Tries remaining: 1/s);
   });
 
-  test(`a ${contract.type} attempt that throws or consumes the last try reports the failure and continues`, async () => {
+  test(`${contract.type} reports a thrown submission or lost last try and continues`, async () => {
     for (const throws of [true, false]) {
       let consumed = false;
       const last = {
