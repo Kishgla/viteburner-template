@@ -3,6 +3,7 @@ import { previewPlan } from './contract-preview-plan.js';
 /**
  * run automate.js starts missing services on home in order. Once the scheduler is
  * running, leave room for a read-only preview when this launcher exits.
+ * Keep the terminal visible for the Matrix background's first launch.
  * @param {NS} ns
  */
 export async function main(ns) {
@@ -17,6 +18,10 @@ export async function main(ns) {
     { file: 'Stock-trader.js', args: [] },
     { file: 'bitnode-progress.js', args: [] },
     { file: 'darknet-agent.js', args: [], requires: 'DarkscapeNavigator.exe' },
+    {
+      file: 'lib/matrix-bg.js',
+      args: ['-c', 116, '-S', 120, '-b', 2, '-o', 50, '--no-pause', '--init-color', 0, '-d', 50],
+    },
   ];
 
   const processes = ns.ps(host);

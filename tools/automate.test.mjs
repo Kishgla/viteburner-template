@@ -4,6 +4,11 @@ import { main } from '../src/automate.js';
 
 const scheduler = 'dynamic-hack-scheduler.js';
 const agent = 'darknet-agent.js';
+const matrix = 'lib/matrix-bg.js';
+const expectedArgs = {
+  [scheduler]: ['--xp'],
+  [matrix]: ['-c', 116, '-S', 120, '-b', 2, '-o', 50, '--no-pause', '--init-color', 0, '-d', 50],
+};
 const services = {
   [scheduler]: 11.25,
   'hacknet-automator.js': 7.1,
@@ -12,6 +17,7 @@ const services = {
   'Stock-trader.js': 30.2,
   'bitnode-progress.js': 3.45,
   [agent]: 7.75,
+  [matrix]: 2.2,
 };
 const preview = { 'contract-solvers.js': 17, 'contract-preview.js': 9, 'contract-preview-check.js': 8.6 };
 
@@ -41,7 +47,7 @@ async function launch({ ram = 32, running, fail = false, files = { ...services, 
     exec(filename, host, threads, ...args) {
       assert.equal(host, 'home');
       assert.equal(threads, 1);
-      assert.deepEqual(args, filename === scheduler ? ['--xp'] : []);
+      assert.deepEqual(args, expectedArgs[filename] ?? []);
       assert.ok(Math.round((ram - used() - files[filename]) * 100) >= 0);
       if (filename === scheduler && fail) return 0;
       const pid = jobs.length + 1;
@@ -60,7 +66,8 @@ test('32 GiB startup leaves room for the staged preview and continues to small s
   assert.ok(free >= 9);
   assert.ok(lines.some((line) => /^SKIP .*purchase-servers.*9GiB.*preview/.test(line)));
   assert.ok(lines.some((line) => /^ERROR Cannot start gang-manager/.test(line)));
-  assert.match(lines.at(-1), /3 started.*1 skipped for previews.*3 failed/);
+  assert.ok(lines.some((line) => /^SKIP .*matrix-bg\.js.*preview/.test(line)));
+  assert.match(lines.at(-1), /3 started.*2 skipped for previews.*3 failed/);
 });
 
 test('a running scheduler gets the same reservation and can use exactly the RAM returned on exit', async () => {
@@ -70,10 +77,16 @@ test('a running scheduler gets the same reservation and can use exactly the RAM 
   assert.match(lines.at(-1), /1 already running/);
 });
 
-test('large home launches every default script in order', async () => {
+test('large home launches every default script in order with the requested Matrix settings', async () => {
   const { started, free } = await launch({ ram: 128 });
   assert.deepEqual(started, Object.keys(services));
   assert.ok(free >= 9);
+});
+
+test('an existing Matrix background keeps its settings and is never launched twice', async () => {
+  const { lines, started } = await launch({ ram: 128, running: matrix });
+  assert.ok(!started.includes(matrix));
+  assert.ok(lines.some((line) => line.includes('lib/matrix-bg.js is already running')));
 });
 
 test('without DarkscapeNavigator.exe the launcher skips only the locked service before checking RAM', async () => {
@@ -82,15 +95,15 @@ test('without DarkscapeNavigator.exe the launcher skips only the locked service 
     started,
     Object.keys(services).filter((file) => file !== agent),
   );
-  assert.match(lines.at(-2), /^SKIP .*darknet-agent\.js.*DarkscapeNavigator\.exe.*TOR/);
-  assert.match(lines.at(-1), /6 started, 1 locked, 0 already running, 0 failed/);
+  assert.ok(lines.some((line) => /^SKIP .*darknet-agent\.js.*DarkscapeNavigator\.exe.*TOR/.test(line)));
+  assert.match(lines.at(-1), /7 started, 1 locked, 0 already running, 0 failed/);
 });
 
 test('an existing darknet manager counts as running even if its prerequisite is missing', async () => {
   const { lines, started } = await launch({ ram: 128, unlocked: false, running: agent });
   assert.ok(!started.includes(agent));
-  assert.match(lines.at(-2), /^SKIP .*darknet-agent\.js is already running/);
-  assert.match(lines.at(-1), /6 started, 1 already running, 0 failed/);
+  assert.ok(lines.some((line) => /^SKIP .*darknet-agent\.js is already running/.test(line)));
+  assert.match(lines.at(-1), /7 started, 1 already running, 0 failed/);
 });
 
 test('a missing stage falls back to the full preview budget', async () => {
