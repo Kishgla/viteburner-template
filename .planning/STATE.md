@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
-stopped_at: Total Ways to Sum II tested locally in preview. Player explanation and in-game verification pending.
-last_updated: "2026-12-20T04:29:30.984Z"
+stopped_at: Tested solvers submit by default. Total Ways to Sum II passed local scan tests. Live acceptance remains unconfirmed.
+last_updated: "2026-12-20T06:06:01.209Z"
 last_activity: 2026-12-19
-last_activity_desc: Completed quick task 261219-saq, preview Total Ways to Sum II.
-state_head: 2f5a276e83e43aac702672f5caf2081540d2222b
+last_activity_desc: Completed quick task 261219-uex, submit tested contract answers by default.
+state_head: 8e665c9207f2449478a2e98a3352f2fc0a8da81f
 progress:
   total_phases: 2
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-19 — Completed quick task 261219-saq, preview Total Ways to Sum II.
+Last activity: 2026-12-19 — Completed quick task 261219-uex, submit tested contract answers by default.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -59,12 +59,12 @@ See the key decisions in PROJECT.md.
 
 - I chose Proper 2-Coloring of a Graph on `n00dles` and shared the prompt and input for `contract-oKhEde.cct`.
 - Ask me to explain my approach and trace a concrete example before we implement it together. If I get stuck, offer a small hint or counterexample and wait for me to try again. Keep solutions out of plans and test helpers.
-- I authorized the scanner to submit tested graph, subarray and triangle answers. This updates Phase 2's original manual submission step. I confirm live acceptance.
-- `run contract-solvers.js` tries each approved contract once and stops at a preview-only type, an unsupported contract or a failure. Use `run contract-solvers.js --preview` to see the first candidate without spending a try.
+- I authorized default submission for all tested solvers, including new ones. This supersedes Phase 2's original manual submission step. I can submit manually before starting a scan and I confirm live acceptance.
+- `run contract-solvers.js` checks each exact game type before its first attempt, tries each supported contract once and stops at the first unsupported type or failure. Use `run contract-solvers.js --preview` to see the first candidate without spending a try.
 
 ### Pending Todos
 
-Ask the player to explain how the coin rule works for Total Ways to Sum II, including an edge case. Leave this type in preview until the player verifies it and chooses how to submit.
+None yet.
 
 ### Blockers/Concerns
 
@@ -72,7 +72,7 @@ The player confirmed that Bitburner accepted the graph answer on `n00dles` and a
 
 The player traced a greedy counterexample, built the triangle solver and copied each row to preserve the original input. The simulated scan of `hong-fang-tea / contract-n7AoFe.cct` submitted `16` once. Live acceptance of this triangle answer is unconfirmed.
 
-The player traced three combinations for 12 and described backtracking with equal or smaller coins. The local preview for `sigma-cosmetics / contract-yyuQ27.cct` returned `7914530`. No live attempt was made.
+The player traced three combinations for 12 and explained the coin ordering rule, the dead end at a remainder of 2 and the reuse of cached counts. The simulated scan submitted `7914530` once for `sigma-cosmetics / contract-yyuQ27.cct`. The simulated preview kept all ten tries. Live acceptance is unconfirmed.
 
 ### Quick Tasks Completed
 
@@ -83,6 +83,7 @@ The player traced three combinations for 12 and described backtracking with equa
 | 261219-44t | Submit tested graph coloring answers and keep a read-only preview | 2026-12-19 | 0d7a9ba | [261219-44t-submit-tested-graph-coloring-answers](./quick/261219-44t-submit-tested-graph-coloring-answers/) |
 | 261219-602 | Test and submit minimum triangle path sums | 2026-12-19 | 9d485be | [261219-602-register-test-and-submit-minimum-triangl](./quick/261219-602-register-test-and-submit-minimum-triangl/) |
 | 261219-saq | Preview Total Ways to Sum II | 2026-12-19 | 2f5a276 | [261219-saq-preview-total-ways-to-sum-ii](./quick/261219-saq-preview-total-ways-to-sum-ii/) |
+| 261219-uex | Submit tested contract answers by default | 2026-12-19 | 8e665c9 | [261219-uex-auto-submit-tested-contract-answers](./quick/261219-uex-auto-submit-tested-contract-answers/) |
 
 ## Deferred Items
 
@@ -92,6 +93,6 @@ The player traced three combinations for 12 and described backtracking with equa
 
 ## Session Continuity
 
-Last session: 2026-12-19 20:29
-Stopped at: Total Ways to Sum II tested locally in preview. Player explanation and in-game verification pending.
+Last session: 2026-12-19 22:06
+Stopped at: Tested solvers submit by default. Total Ways to Sum II passed local scan tests. Live acceptance remains unconfirmed.
 Resume file: None
