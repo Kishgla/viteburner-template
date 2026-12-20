@@ -15,6 +15,12 @@ npm run dev
 
 In bitburner, select "Options > Remote API", enter the port of viteburner displays (default: `12525`) and click "Connect".
 
+## Hacknet spending
+
+`run hacknet-automator.js` buys one starter node as soon as you can afford it, even if that uses all your cash. After that, it waits until Hacknet has earned back the starter cost and can pay for the next purchase.
+
+Each second, the automator can spend up to 10% of your current cash, capped at Hacknet cash income minus all Hacknet expenses since the last augmentation install. Manual purchases count, and restarting the script keeps the same budget. For example, with $1,500 earned and $1,200 spent, at most $300 is available for reinvestment.
+
 ## Dynamic hack scheduler
 
 After syncing all the scripts, relaunch with your usual arguments to load scheduler v15. The default is `run dynamic-hack-scheduler.js --xp`. Include your tracking port and other flags if you use them. If two schedulers cannot fit during the upgrade, use `ps` to find the old scheduler and `kill <PID>` to stop only that process. Then start the updated scheduler. The new owner recovers running batches and prep jobs. `run automate.js` skips a scheduler that is already running.

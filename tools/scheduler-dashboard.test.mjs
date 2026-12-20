@@ -243,7 +243,7 @@ test('a 32 GiB home with the scheduler, Hacknet and progress bar fits the smalle
   home.maxRam = 32;
   const costs = {
     'dynamic-hack-scheduler.js': 9.25,
-    'hacknet-automator.js': 7.1,
+    'hacknet-automator.js': 7.7,
     'bitnode-progress.js': 3.45,
     'contract-preview.js': 9,
     'contract-preview-check.js': 8.6,
@@ -260,13 +260,13 @@ test('a 32 GiB home with the scheduler, Hacknet and progress bar fits the smalle
     if (snapshots.length === 2) {
       const preview = ns.ps('home').find((job) => job.filename === 'contract-preview.js');
       assert.deepEqual(preview?.args, ['--preview']);
-      assert.equal(ns.getServer('home').ramUsed, 28.8);
+      assert.equal(ns.getServer('home').ramUsed, 29.4);
       jobs.delete(preview.pid);
     }
   });
   assert.deepEqual(
     snapshots.map((s) => s.dashboard.xpThreads),
-    [3, 0, 3],
+    [2, 0, 2],
   );
   assert.ok([owner, hacknet, progress].every((id) => jobs.has(id)));
   assert.equal(ns.toast.mock.callCount(), 0);

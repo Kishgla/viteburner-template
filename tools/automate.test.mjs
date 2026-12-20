@@ -11,7 +11,7 @@ const expectedArgs = {
 };
 const services = {
   [scheduler]: 11.25,
-  'hacknet-automator.js': 7.1,
+  'hacknet-automator.js': 7.7,
   'purchase-servers.js': 8.5,
   'gang-manager.js': 26.2,
   'Stock-trader.js': 30.2,
@@ -71,7 +71,7 @@ test('32 GiB startup leaves room for the staged preview and continues to small s
 });
 
 test('a running scheduler gets the same reservation and can use exactly the RAM returned on exit', async () => {
-  const { lines, started, free } = await launch({ running: scheduler, ram: 27.35 });
+  const { lines, started, free } = await launch({ running: scheduler, ram: 27.95 });
   assert.deepEqual(started, ['hacknet-automator.js']);
   assert.equal(free, 9);
   assert.match(lines.at(-1), /1 already running/);
