@@ -93,6 +93,8 @@ test('a failed read reports its location and stops immediately', async () => {
 const type = 'Subarray with Maximum Sum';
 const graphType = 'Proper 2-Coloring of a Graph';
 const pathType = 'Minimum Path Sum in a Triangle';
+const waysType = 'Total Ways to Sum II';
+const playerWays = [12, [3, 4, 5]];
 const playerPath = [[6], [4, 6], [6, 2, 3], [4, 9, 4, 5]];
 
 function known(data, reward = 'cash') {
@@ -149,7 +151,7 @@ function fixture(input) {
   return answers[input.join(',')];
 }
 
-test('the registry accepts both subarray names and only the exact graph and triangle names', async () => {
+test('the registry accepts both subarray names and only the exact names for other contracts', async () => {
   for (const name of [type, 'SubarrayWithMaximumSum']) {
     assert.equal(contracts.hasSolver(name), true);
     assert.equal(contracts.SOLVERS[name], contracts.subarrayWithMaximumSum);
@@ -158,6 +160,10 @@ test('the registry accepts both subarray names and only the exact graph and tria
   assert.equal(contracts.SOLVERS[graphType], contracts.proper2ColoringOfAGraph);
   assert.equal(contracts.hasSolver(pathType), true);
   assert.equal(contracts.SOLVERS[pathType], contracts.minimumPathSumInATriangle);
+  assert.equal(contracts.hasSolver(waysType), true);
+  assert.equal(contracts.SOLVERS[waysType], contracts.totalWaysToSumII);
+  assert.equal(contracts.hasSolver('Total Ways to Sum 2'), false);
+  assert.equal(await contracts.solveContract('Total Ways to Sum 2', playerWays), null);
   for (const name of [
     'constructor',
     'toString',
@@ -168,6 +174,68 @@ test('the registry accepts both subarray names and only the exact graph and tria
   ]) {
     assert.equal(contracts.hasSolver(name), false);
     assert.equal(await contracts.solveContract(name, playerPath), null);
+  }
+});
+
+test('Total Ways to Sum II preserves input across repeated calls and routes a zero answer', async () => {
+  for (const [data, expected] of [
+    [playerWays, 3],
+    [[2, [3, 4, 5]], 0],
+  ]) {
+    const original = structuredClone(data);
+    assert.equal(contracts.totalWaysToSumII(data), expected);
+    assert.equal(await contracts.solveContract(waysType, data), expected);
+    assert.deepEqual(data, original);
+  }
+});
+
+test('both scan modes stop at Total Ways to Sum II and leave all ten tries intact', async () => {
+  for (const preview of [true, false]) {
+    let tries = 10;
+    const contract = {
+      ...unknown,
+      type: waysType,
+      data: playerWays,
+      numTriesRemaining: () => tries,
+      submit: () => --tries,
+    };
+    const mock = game({
+      home: preview ? {} : { 'first.cct': known([42]) },
+      alpha: { 'ways.cct': contract, 'later.cct': known([0]) },
+    });
+    if (preview) mock.ns.args = ['--preview'];
+    await contracts.main(mock.ns);
+    assert.deepEqual(mock.attempts, preview ? [] : [['home', 'first.cct', 42]]);
+    assert.deepEqual(
+      mock.reads,
+      preview
+        ? [['alpha', 'ways.cct']]
+        : [
+            ['home', 'first.cct'],
+            ['alpha', 'ways.cct'],
+          ],
+    );
+    assert.equal(tries, 10);
+    assert.deepEqual(mock.alerts, []);
+    const report = mock.output.join('\n');
+    assert.match(report, /manual submission/i);
+    assert.match(report, /^Candidate: 3$/m);
+    for (const detail of ['alpha / ways.cct', waysType, JSON.stringify(playerWays), 'Tries remaining: 10']) {
+      assert.ok(report.includes(detail), report);
+    }
+  }
+});
+
+test('malformed Total Ways to Sum II data stops the scan without a candidate', async () => {
+  for (const data of [null, [12], [-1, [3]], [12, []], [12, [0]], [12, [-3]], [12, ['3']]]) {
+    assert.equal(await contracts.solveContract(waysType, data), null);
+    const bad = { ...unknown, type: waysType, data };
+    const mock = game({ home: { 'bad.cct': bad, 'later.cct': known([42]) } });
+    await contracts.main(mock.ns);
+    assert.deepEqual(mock.reads, [['home', 'bad.cct']]);
+    assert.deepEqual(mock.attempts, []);
+    assert.equal(mock.alerts.length, 1);
+    assert.doesNotMatch(mock.output.join('\n'), /Candidate:/);
   }
 });
 
