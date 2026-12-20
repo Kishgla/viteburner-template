@@ -1,8 +1,8 @@
 /**
  * run contract-solvers.js submits each tested answer once per scan, including Total Ways to Sum II.
  * Submit manually before running the scanner if desired. A rejection costs one try.
- * The scan stops at the first unsupported contract or failure.
- * run contract-solvers.js --preview prints the first candidate and remaining tries without submitting.
+ * Scan all reachable hosts, then report unresolved contracts and host errors in the terminal.
+ * run contract-solvers.js --preview prints all candidates and remaining tries without submitting.
  * Use `node --watch tools/check-subarray.mjs` to test edits without spending tries.
  * @param {NS} ns
  */
@@ -214,80 +214,114 @@ export async function scanContracts(
     [TRIANGLE]: () => checkTriangle(solveTriangle),
     [SUM_II]: () => checkSumII(solveSumII),
   };
-  const checkedTypes = new Set();
-  let location = 'home';
-  let details = '';
-  let solved = 0;
-  try {
-    for (const host of hosts) {
-      location = host;
-      for (const file of ns.ls(host, '.cct')) {
-        if (!file.endsWith('.cct')) continue;
-        location = `${host} / ${file}`;
-        const contract = ns.codingcontract.getContract(file, host);
-        const tries = contract.numTriesRemaining();
-        details = describeContract(contract, tries);
-        if (!hasSolver(contract.type) || !Object.hasOwn(checks, contract.type)) {
-          ns.tprint(`No tested solver for ${location}\n${details}`);
-          return;
-        }
+  /** @type {Map<string, Error | null>} */
+  const checkResults = new Map();
+
+  /** @param {import('@ns').CodingContractObject} contract */
+  async function prepareAnswer(contract) {
+    const { type } = contract;
+    if (!hasSolver(type) || !Object.hasOwn(checks, type)) throw new Error('No tested solver.');
+    // A failed check rules out this type for the scan. Other solvers can still run.
+    if (!checkResults.has(type)) {
+      try {
+        checks[type]();
+        checkResults.set(type, null);
+      } catch (error) {
+        checkResults.set(type, error instanceof Error ? error : new Error(String(error)));
+      }
+    }
+    const failure = checkResults.get(type);
+    if (failure) throw failure;
+
+    if (contract.type === SUM_II) {
+      const answer = checkedSumAnswer(contract.data, solveSumII);
+      if (answer === null) throw new Error('Invalid Total Ways to Sum II input or answer. No attempt made.');
+      return { answer, submit: () => contract.submit(answer) };
+    }
+    if (contract.type === GRAPH) {
+      if (!isGraphData(contract.data)) throw new Error('Graph solver failed. Invalid input. No attempt made.');
+      const answer = solveGraph(contract.data);
+      if (!Array.isArray(answer) || (answer.length !== 0 && !isColoring(contract.data, answer))) {
+        throw new Error('Invalid graph answer. No attempt made.');
+      }
+      return { answer, submit: () => contract.submit(answer) };
+    }
+    if (contract.type === TRIANGLE) {
+      if (!isTriangleData(contract.data)) throw new Error('Invalid triangle input. No attempt made.');
+      const answer = solveTriangle(contract.data);
+      if (!Number.isSafeInteger(answer)) throw new Error('Invalid triangle answer. No attempt made.');
+      return { answer, submit: () => contract.submit(answer) };
+    }
+    if (contract.type === SUBARRAY) {
+      if (!isSubarrayData(contract.data)) throw new Error('Invalid subarray input. No attempt made.');
+      const answer = await solve([...contract.data]);
+      if (!Number.isSafeInteger(answer)) throw new Error('Invalid solver answer. No attempt made.');
+      return { answer, submit: () => contract.submit(answer) };
+    }
+    throw new Error(`Missing scanner for ${type}. No attempt made.`);
+  }
+
+  const unresolved = [];
+  const hostErrors = [];
+  let completed = 0;
+  for (const host of hosts) {
+    // Listing files and discovering neighbors can fail independently.
+    try {
+      for (const neighbor of ns.scan(host)) hosts.add(neighbor);
+    } catch (error) {
+      hostErrors.push(`${host} — Could not scan neighbors. ${error}`);
+    }
+    let files;
+    try {
+      files = new Set(ns.ls(host, '.cct'));
+    } catch (error) {
+      hostErrors.push(`${host} — Could not list contracts. ${error}`);
+      continue;
+    }
+
+    for (const file of files) {
+      if (!file.endsWith('.cct')) continue;
+      const location = `${host} / ${file}`;
+      let contract;
+      let tries;
+      let attempted = false;
+      try {
+        contract = ns.codingcontract.getContract(file, host);
+        tries = contract.numTriesRemaining();
         if (!Number.isInteger(tries) || tries <= 0) throw new Error('No tries remaining.');
-        if (!checkedTypes.has(contract.type)) {
-          checks[contract.type]();
-          checkedTypes.add(contract.type);
-        }
-        let answer;
-        let reward;
-        if (contract.type === SUM_II) {
-          answer = checkedSumAnswer(contract.data, solveSumII);
-          if (answer === null) throw new Error('Invalid Total Ways to Sum II input or answer. No attempt made.');
-          if (!preview) reward = contract.submit(answer);
-        } else if (contract.type === GRAPH) {
-          if (!isGraphData(contract.data)) throw new Error('Graph solver failed. Invalid input. No attempt made.');
-          answer = solveGraph(contract.data);
-          if (!Array.isArray(answer) || (answer.length !== 0 && !isColoring(contract.data, answer))) {
-            throw new Error('Invalid graph answer. No attempt made.');
-          }
-          if (!preview) reward = contract.submit(answer);
-        } else if (contract.type === TRIANGLE) {
-          if (!isTriangleData(contract.data)) throw new Error('Invalid triangle input. No attempt made.');
-          answer = solveTriangle(contract.data);
-          if (!Number.isSafeInteger(answer)) throw new Error('Invalid triangle answer. No attempt made.');
-          if (!preview) reward = contract.submit(answer);
-        } else if (contract.type === SUBARRAY) {
-          if (!isSubarrayData(contract.data)) throw new Error('Invalid subarray input. No attempt made.');
-          answer = await solve([...contract.data]);
-          if (!Number.isSafeInteger(answer)) throw new Error('Invalid solver answer. No attempt made.');
-          if (!preview) reward = contract.submit(answer);
-        } else {
-          throw new Error(`Missing scanner for ${contract.type}. No attempt made.`);
-        }
+        const { answer, submit } = await prepareAnswer(contract);
         if (preview) {
+          const details = describeContract(contract, tries);
           ns.tprint(`Preview for manual submission at ${location}\n${details}\nCandidate: ${JSON.stringify(answer)}`);
-          return;
+        } else {
+          attempted = true;
+          const reward = submit();
+          if (!reward) throw new Error(`Answer ${JSON.stringify(answer)} rejected.`);
+          ns.tprint(`Solved ${location} (${contract.type}). Reward: ${reward}`);
         }
-        if (!reward) {
+        completed++;
+      } catch (error) {
+        if (attempted && contract) {
           try {
-            details = describeContract(contract, contract.numTriesRemaining());
+            tries = contract.numTriesRemaining();
           } catch {
             // The contract can disappear after the last attempt.
-            details = describeContract(contract, 'unavailable after submission');
+            tries = 'unavailable after submission';
           }
-          throw new Error(`Answer ${JSON.stringify(answer)} rejected. Stopping without retry.`);
         }
-        ns.tprint(`Solved ${location} (${contract.type}). Reward: ${reward}`);
-        solved++;
-        details = '';
-        location = host;
+        const reason = error instanceof Error ? error.message : String(error);
+        const details = contract ? '\n' + describeContract(contract, tries ?? 'unavailable') : '';
+        unresolved.push(`${location} — ${attempted ? 'Submission failed. ' : ''}${reason}${details}`);
       }
-      for (const neighbor of ns.scan(host)) hosts.add(neighbor);
     }
-    ns.tprint(solved ? `Scan complete. Solved ${solved}.` : 'Scan complete. No coding contracts found.');
-  } catch (error) {
-    const message = `Stopped at ${location}: ${error}`;
-    ns.tprint(details ? `${message}\n${details}` : message);
-    ns.alert(message);
   }
+
+  const status = hostErrors.length ? 'Scan incomplete' : 'Scan complete';
+  const totals = `${preview ? 'Previewed' : 'Solved'} ${completed}. Unresolved ${unresolved.length}.`;
+  const report = [`${status}. ${totals}`, ...unresolved];
+  if (!completed && !unresolved.length && !hostErrors.length) report.push('No coding contracts found.');
+  if (hostErrors.length) report.push(`Host errors (${hostErrors.length})\n${hostErrors.join('\n')}`);
+  ns.tprint(report.join('\n\n'));
 }
 
 /**
@@ -295,9 +329,14 @@ export async function scanContracts(
  * @param {number | string} tries
  */
 function describeContract(contract, tries) {
-  const { type, description, data } = contract;
-  const input = typeof data === 'bigint' ? String(data) : JSON.stringify(data);
-  return `Type: ${type}\nTries remaining: ${tries}\n${description}\nInput: ${input}`;
+  try {
+    const { type, description, data } = contract;
+    const input = typeof data === 'bigint' ? String(data) : JSON.stringify(data);
+    return `Type: ${type}\nTries remaining: ${tries}\n${description}\nInput: ${input}`;
+  } catch (error) {
+    // Even a broken contract description must not prevent the rest of the report.
+    return `Tries remaining: ${tries}\nContract details unavailable. ${error}`;
+  }
 }
 
 /** AlgorithmicStockTraderI
