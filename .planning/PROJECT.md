@@ -36,7 +36,7 @@ Existing capabilities inferred from the repository at `7a0f775`.
 
 ### Out of Scope
 
-- Automatic retries — The standalone scanner stops at the first failure so I can investigate before spending another attempt.
+- Automatic retries — A rejection costs one try. The scanner moves on so I can investigate before spending another try on that contract.
 - A catalog of new solvers or automated completion of every contract — one problem is enough to practice the full process.
 - Darknet changes and unrelated items in `notes/TODO.md` — these remain separate work. The tutoring agreement applies when we return to them.
 
@@ -46,7 +46,9 @@ Earlier sessions used a tutor-only rule. I now want coding agents to handle rout
 
 The December 16 codebase map predates changes to the launcher, scheduler, darknet and validation tooling. Check current source and `package.json` when planning.
 
-When I run `contract-solvers.js`, the scanner may submit answers from all tested solvers, including new ones. Each exact game type must pass its runtime checks before its first attempt in a scan. The scanner tries each contract once and stops at the first unsupported type or failure. A rejection costs one try. I can submit manually before running the scanner or use `run contract-solvers.js --preview` to see the first candidate without spending a try.
+By default, `run contract-solvers.js` submits answers from all tested solvers, including new ones. Each exact game type must pass its runtime checks before its first attempt in a scan. The scanner attempts each eligible contract once per scan. I can submit manually before running the scanner or use `run contract-solvers.js --preview` to see every eligible candidate and its remaining tries without submitting.
+
+Both modes visit all reachable hosts and continue past unsupported contracts, errors and rejections. At the end, the terminal shows totals, unresolved contracts and host errors.
 
 ## Constraints
 
@@ -71,4 +73,4 @@ After each phase, move verified requirements to Validated with a phase reference
 After each milestone, review every section, check that learning still drives priorities, revisit exclusions and update the project context with the current game and codebase.
 
 ---
-*Last updated: 2026-12-19 after authorizing default submission for all tested solvers*
+*Last updated: 2026-12-19 to record full scans and reporting of unresolved contracts*

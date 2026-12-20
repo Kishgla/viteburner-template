@@ -19,12 +19,14 @@
 
 ### In-game use
 
-- [ ] **LIVE-01**: I can select a contract and print its candidate answer in the Bitburner terminal with the number of attempts remaining unchanged.
+- [ ] **LIVE-01**: I can use `run contract-solvers.js --preview` to see every eligible candidate answer and its remaining tries in the Bitburner terminal without spending a try.
 - [x] **LIVE-02**: I can submit the answer myself before a scan or let the scanner submit a tested answer by default and confirm that Bitburner accepts it.
 
 ## Acceptance Criteria
 
-The player describes and traces the approach before joint implementation. The local test results demonstrate the solver and registry behavior. The player can verify the optional read-only preview by comparing the attempt count before and after it. A normal scan may submit answers from any tested solver, including a new one. Only the player can confirm understanding and live acceptance.
+The player describes and traces the approach before joint implementation. The local test results demonstrate the solver and registry behavior. Only the player can confirm understanding and live acceptance.
+
+Both modes visit all reachable hosts and continue past unsupported contracts, errors and rejections. The final terminal report shows totals, unresolved contracts and host errors. A normal scan submits answers from all tested solvers, including new ones, after runtime checks pass for the exact game type. The player can verify the optional read-only preview by comparing the attempt count before and after it.
 
 ## v2 Requirements
 
@@ -34,7 +36,7 @@ No follow-up contracts or features have been selected.
 
 | Feature | Reason |
 |---------|--------|
-| Automatic retries | The scanner attempts each supported contract once per scan. It stops at the first unsupported type or failure. |
+| Automatic retries | A rejection costs one try. The scanner attempts each eligible contract once per scan and moves on even if submission fails. |
 | Automated contract discovery in the milestone | A separate quick task provides discovery. The player chooses the problem and brings it to the session. |
 | More solver types | The first milestone follows a single problem from reasoning through acceptance. |
 | Darknet changes and unrelated automation | These have their own learning goals and are outside this milestone. |
@@ -56,4 +58,4 @@ No follow-up contracts or features have been selected.
 
 ---
 *Requirements defined: 2026-12-18*
-*Last updated: 2026-12-19 to record default submission for all tested solvers*
+*Last updated: 2026-12-19 to record full scans and reporting of unresolved contracts*
