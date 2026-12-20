@@ -26,7 +26,7 @@
 
 The player describes and traces the approach before joint implementation. The local test results demonstrate the solver and registry behavior. Only the player can confirm understanding and live acceptance.
 
-Network scans visit all reachable hosts and continue past unsupported contracts, errors and rejections. A normal scan submits answers from all tested solvers, including new ones, after runtime checks pass for the exact game type. The final report shows totals, a count and one example location per unresolved type, and host errors. Every ten minutes the hack scheduler requests a read-only preview with one toast and one terminal line. The player can verify preview by comparing the attempt count before and after it.
+Network scans visit all reachable hosts and continue past unsupported contracts, errors and rejections. A normal scan submits answers from all tested solvers, including new ones, after runtime checks pass for the exact game type. The final report shows totals, a count and one example location per unresolved type, and host errors. Every ten minutes the hack scheduler requests a read-only preview. A completed preview shows one summary toast and prints a terminal line only when the solvable count is positive. A blocked launch warns by toast. The player can verify preview by comparing the attempt count before and after it.
 
 ## v2 Requirements
 
@@ -58,4 +58,4 @@ No follow-up contracts or features have been selected.
 
 ---
 *Requirements defined: 2026-12-18*
-*Last updated: 2026-12-19 to record scheduled previews and compact reports*
+*Last updated: 2026-12-20 for low-RAM previews and quieter terminal output*

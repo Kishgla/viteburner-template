@@ -48,7 +48,7 @@ The December 16 codebase map predates changes to the launcher, scheduler, darkne
 
 By default, `run contract-solvers.js` submits answers from all tested solvers, including new ones. Each exact game type must pass its runtime checks before its first attempt in a scan. The scanner attempts each eligible contract once per scan. I can submit manually before running the scanner.
 
-Network scans visit all reachable hosts and continue past unsupported contracts, errors and rejections. Normal runs group unresolved contracts by type with a count and one example location. The hack scheduler launches a read-only `--preview` every ten minutes. It shows counts in one toast and one terminal line. I can run `contract-solvers.js --preview --details` to see prompts, candidates and remaining tries, optionally specifying a host and filename to inspect a single contract.
+Network scans visit all reachable hosts and continue past unsupported contracts, errors and rejections. Normal runs show every reward and group unresolved contracts by type with a count and one example location. The hack scheduler requests a read-only preview every ten minutes. It shows counts in one toast and prints a terminal line only when there are solvable contracts. The launcher and scheduler budget RAM for this preview on a small home server. I can run `contract-solvers.js --preview --details` to see prompts, candidates and remaining tries, optionally specifying a host and filename to inspect a single contract.
 
 ## Constraints
 
@@ -73,4 +73,4 @@ After each phase, move verified requirements to Validated with a phase reference
 After each milestone, review every section, check that learning still drives priorities, revisit exclusions and update the project context with the current game and codebase.
 
 ---
-*Last updated: 2026-12-19 to record scheduled previews and compact reports*
+*Last updated: 2026-12-20 for low-RAM previews and quieter terminal output*

@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
-stopped_at: Compact previews and scheduler version 11 passed local tests. Live verification remains with the player.
-last_updated: "2026-12-20T09:41:41.363Z"
-last_activity: 2026-12-19
-last_activity_desc: Completed quick task 261219-ven, schedule compact contract previews and group unresolved types.
-state_head: f3f9ed3fc6f52b3365b802421476a0c110f6aa36
+stopped_at: Scheduler v13 and the low-RAM preview passed local tests. Live RAM and notifications await player confirmation.
+last_updated: "2026-12-20T11:11:14.828Z"
+last_activity: 2026-12-20
+last_activity_desc: Fixed scheduled preview RAM and notifications on a simulated 32 GiB home.
+state_head: eaaefcc6f6da7664ff6d14a68de98e6209d90860
 progress:
   total_phases: 2
   completed_phases: 0
@@ -20,7 +20,7 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-19)
+See: .planning/PROJECT.md (updated 2026-12-20)
 
 **Core value:** I should be able to explain why the code works and apply what I learned to the next problem.
 **Current focus:** Phase 1 — A solver I can explain
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 1 of 2 (A solver I can explain)
 Plan: None yet
 Status: Ready to discuss
-Last activity: 2026-12-19 — Completed quick task 261219-ven, schedule compact contract previews and group unresolved types.
+Last activity: 2026-12-20 — [Fixed scheduled preview RAM and notifications](./debug/resolved/contract-preview-ram.md) on a simulated 32 GiB home.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -61,7 +61,7 @@ See the key decisions in PROJECT.md.
 - Ask me to explain my approach and trace a concrete example before we implement it together. If I get stuck, offer a small hint or counterexample and wait for me to try again. Keep solutions out of plans and test helpers.
 - I authorized default submission for all tested solvers, including new ones. This supersedes Phase 2's original manual submission step. I can submit manually before starting a scan and I confirm live acceptance.
 - `run contract-solvers.js` checks each exact game type before its first attempt and tries each eligible contract once per scan. Network scans continue after errors. Normal output groups unresolved files by type with a count and one example location per type.
-- Scheduler v11 launches `contract-solvers.js --preview` on home every ten minutes. This read-only preview gives one toast and one terminal line. Use `run contract-solvers.js --preview --details` to see prompts, candidate answers and tries. Append a host and filename to inspect one example.
+- Scheduler v13 requests a read-only preview on home every ten minutes. It selects the smaller installed scanner, shows one toast and prints a solvable count only when positive. `automate.js` preserves space for it at startup. Use `run contract-solvers.js --preview --details` to see prompts, candidate answers and tries. Append a host and filename to inspect one example.
 
 ### Pending Todos
 
@@ -97,6 +97,6 @@ The player traced three combinations for 12 and explained the coin ordering rule
 
 ## Session Continuity
 
-Last session: 2026-12-19 22:46
-Stopped at: Compact previews and scheduler version 11 passed local tests. Live verification remains with the player.
+Last session: 2026-12-20 03:11
+Stopped at: Scheduler v13 and the low-RAM preview passed local tests. Live RAM and notifications await player confirmation.
 Resume file: None

@@ -17,12 +17,17 @@ In bitburner, select "Options > Remote API", enter the port of viteburner displa
 
 ## Coding contracts
 
-The active hack scheduler launches a read-only preview on home after ten minutes and every ten minutes thereafter. Each preview sends one toast and prints one terminal line with the number found, ready to submit, unresolved and any host errors. If the scanner is already running or cannot start, the scheduler skips that interval.
+The active hack scheduler requests a read-only preview on home after ten minutes and every ten minutes thereafter. One six-second toast shows the counts found, ready and unresolved, plus host errors. The terminal stays quiet unless a tested answer is ready. For example, it might print `2 solvable contracts.` An active scan skips that interval.
 
-After syncing, relaunch an older scheduler with your usual arguments to load version 11. The default in `automate.js` is `run dynamic-hack-scheduler.js --xp`. Include your tracking port and other flags if you use them.
+After syncing all the scripts, relaunch with your usual arguments to load scheduler v13. The default is `run dynamic-hack-scheduler.js --xp`. Include your tracking port and other flags if you use them. If two schedulers cannot fit during the upgrade, use `ps` to find the old scheduler and `kill <PID>` to stop only that process. Then start the updated scheduler. The new owner recovers running batches and prep jobs. `run automate.js` skips a scheduler that is already running.
+
+On a small home server the scheduler uses `contract-preview.js` to find candidate types. It then replaces that process with `contract-preview-check.js` to check tries, inputs and answers. Their estimated peak is 9 GiB. The scheduler checks the installed files' RAM costs and falls back to the full read-only scanner if the pair is unavailable or would cost more. Use `mem dynamic-hack-scheduler.js` to check startup cost. The running owner releases the launcher's `spawn` cost.
+
+`automate.js` leaves space for previews when starting other services. It reports any service skipped for that reason. The scheduler can lend this space to XP and share workers between scans. It keeps shorter batches and prep jobs that would overlap the preview within the remaining budget. At scan time it can stop its own tagged home XP and share workers. If RAM is still short after five seconds, one warning toast shows the free and required amounts.
 
 | Bitburner command | Result |
 | --- | --- |
+| `run contract-preview.js --preview` | Run the smaller read-only preview immediately. |
 | `run contract-solvers.js --preview` | Show the same summary immediately without submitting. |
 | `run contract-solvers.js` | Submit tested answers once per eligible contract. A rejection costs one try. The scan continues after failures. |
 | `run contract-solvers.js --preview --details HOST FILE.cct` | Inspect one example's prompt, input, remaining tries and candidate if available. Replace the host and filename with those in the report. |
