@@ -4,10 +4,10 @@ current_phase: 1
 current_phase_name: A solver I can explain
 status: planning
 stopped_at: Hacknet spending limits passed local tests. In-game confirmation is pending.
-last_updated: "2026-12-23T00:37:04.566Z"
+last_updated: "2026-12-23T00:42:51.613Z"
 last_activity: 2026-12-20
 last_activity_desc: Limited Hacknet reinvestment to its own unspent earnings after one starter node.
-state_head: 29353d39052ac6762605147b672db4ad9c41a0f3
+state_head: 6d5b697fb3d5e068f6f6c3152ca6227b1a4a5e2e
 progress:
   total_phases: 2
   completed_phases: 0
@@ -102,6 +102,7 @@ Live confirmation of scheduler RAM, preview notifications, XP eligibility and th
 | 261220-87r | Use n00dles as the scheduler XP fallback for joesguns | 2026-12-20 | 170448f | [261220-87r-use-n00dles-as-the-scheduler-xp-fallback](./quick/261220-87r-use-n00dles-as-the-scheduler-xp-fallback/) |
 | 261220-8cv | Limit Hacknet spending to earned income after one starter node | 2026-12-20 | f2f8d20 | [261220-8cv-limit-hacknet-automation-spending-to-ear](./quick/261220-8cv-limit-hacknet-automation-spending-to-ear/) |
 | 17 | Abbreviate current, target and remaining XP in the BitNode tooltip | 2026-12-22 | 29353d3 | — |
+| 18 | Commit the existing Total Number of Primes solver and scan and preview tests | 2026-12-22 | 6d5b697 | — |
 
 ## Deferred Items
 
