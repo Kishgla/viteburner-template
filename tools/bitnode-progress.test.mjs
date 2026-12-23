@@ -196,14 +196,14 @@ test('the overview keeps XP details open through updates, remounts and cleans up
         assert.equal(xpTooltip.style.backgroundColor, '#000000');
         assert.equal(xpTooltip.style.left, '92px');
         assert.equal(xpTooltip.style.top, '98px');
-        assert.match(xpTooltip.textContent, /Hacking XP for level 6,000\n10,680,000,000,000 \/ 91,696,667,173,49/);
-        ns.getPlayer = player({ xp: 10.68e12 + 1 }).getPlayer;
+        assert.equal(xpTooltip.textContent, 'Hacking XP for level 6,000\n10.68t / 91.70t\n81.02t XP left');
+        ns.getPlayer = player({ xp: 10.69e12 }).getPlayer;
         return;
       }
       if (tick === 3) {
         assert.equal(openTooltip, xpTooltip);
-        assert.equal(totals.textContent, '10.68t / 91.70t');
-        assert.match(xpTooltip.textContent, /10,680,000,000,001 \/ .+\n81,016,667,173,491.* XP left/);
+        assert.equal(totals.textContent, '10.69t / 91.70t');
+        assert.equal(xpTooltip.textContent, 'Hacking XP for level 6,000\n10.69t / 91.70t\n81.01t XP left');
         ns.getPlayer = player({ level: 6000, xp: 91.7e12 }).getPlayer;
         return;
       }
@@ -213,7 +213,7 @@ test('the overview keeps XP details open through updates, remounts and cleans up
       assert.equal(left.textContent, 'Target met');
       if (tick === 4) {
         assert.equal(openTooltip, xpTooltip);
-        assert.match(xpTooltip.textContent, /91,700,000,000,000 \/ .+\n0 XP left/);
+        assert.equal(xpTooltip.textContent, 'Hacking XP for level 6,000\n91.70t / 91.70t\n0 XP left');
         xpGrid.onmouseleave();
         assert.equal(openTooltip, undefined);
         return mount(); // Simulate React replacing the table.

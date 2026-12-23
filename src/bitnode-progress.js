@@ -10,7 +10,7 @@
  * still need to install the backdoor yourself.
  *
  * The Hack XP bar compares your accumulated hacking XP with the total needed for
- * the same level. Hover over it for the full amounts and remaining XP. It uses
+ * the same level. Hover for the target level and abbreviated XP totals. It uses
  * the Bitburner 3.0.2 skill formula with your current hacking skill multiplier
  * and the BitNode's level multiplier. It works without `Formulas.exe`.
  * https://github.com/bitburner-official/bitburner-src/blob/v3.0.2/src/PersonObjects/formulas/skill.ts
@@ -186,19 +186,18 @@ function createRow(doc) {
 
     const remaining = Math.max(0, xpTarget - xp);
     const inRange = Number.isFinite(xpTarget);
-    let xpStatus = 'Target met';
-    if (!inRange) xpStatus = 'Out of range';
-    else if (remaining > 0) xpStatus = `${ns.format.number(remaining, 2)} left`;
+    const xpTotals = `${ns.format.number(xp, 2)} / ${inRange ? ns.format.number(xpTarget, 2) : '--'}`;
+    const xpLeft = inRange && remaining > 0 ? ns.format.number(remaining, 2) : '0';
     xpBar.render({
       label: 'Hack XP',
-      totals: `${ns.format.number(xp, 2)} / ${inRange ? ns.format.number(xpTarget, 2) : '--'}`,
-      status: xpStatus,
+      totals: xpTotals,
+      status: !inRange ? 'Out of range' : remaining > 0 ? `${xpLeft} left` : 'Target met',
       percent: xpPercent,
       color: theme.info,
       well: theme.well,
       background: theme.backgroundprimary,
       details: inRange
-        ? `Hacking XP for level ${goal}\n${xp.toLocaleString('en-US')} / ${xpTarget.toLocaleString('en-US')}\n${remaining.toLocaleString('en-US')} XP left`
+        ? `Hacking XP for level ${goal}\n${xpTotals}\n${xpLeft} XP left`
         : `XP for level ${goal} exceeds the numeric range at your current hacking multiplier.`,
     });
   }
