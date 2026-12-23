@@ -86,6 +86,22 @@ test('a single checker reports all ready contracts across hosts without submitti
   assert.deepEqual(result.lines, ['INFO: 2 solvable contracts.']);
 });
 
+test('full and low-RAM previews count eligible prime ranges without submitting', async (t) => {
+  const primes = { ...known, type: 'Total Number of Primes', data: [2_656_012, 3_613_683] };
+  const result = await preview(t, {
+    home: {
+      'ready.cct': primes,
+      'empty.cct': { ...primes, data: [0, 1] },
+      'invalid.cct': { ...primes, data: [9, 2] },
+      'expired.cct': { ...primes, numTriesRemaining: () => 0 },
+      'alias.cct': { ...primes, type: 'TotalNumberOfPrimes' },
+    },
+  });
+  assert.equal(result.launches, 1);
+  assert.deepEqual(result.lines, ['INFO: 2 solvable contracts.']);
+  assert.match(result.toasts[0][0], /5 found .*2 ready .*3 unresolved/);
+});
+
 test('both previews count only eligible Vigenère contracts and stay quiet when none are ready', async (t) => {
   const cipher = { type: 'Encryption II: Vigenère Cipher', data: ['DASHBOARD', 'LINUX'], numTriesRemaining: () => 10 };
   const skipped = {

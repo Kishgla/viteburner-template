@@ -16,6 +16,7 @@ const SUBARRAY = 'Subarray with Maximum Sum';
 const GRAPH = 'Proper 2-Coloring of a Graph';
 const TRIANGLE = 'Minimum Path Sum in a Triangle';
 const SUM_II = 'Total Ways to Sum II';
+const PRIMES = 'Total Number of Primes';
 const VIGENERE = 'Encryption II: Vigenère Cipher';
 
 /** @typedef {[number, [number, number][]]} GraphData */
@@ -29,6 +30,7 @@ export const SOLVERS = Object.freeze({
   [GRAPH]: proper2ColoringOfAGraph,
   [TRIANGLE]: minimumPathSumInATriangle,
   [SUM_II]: totalWaysToSumII,
+  [PRIMES]: totalNumberOfPrimes,
   [VIGENERE]: encryptionIIVigenereCipher,
 });
 
@@ -110,6 +112,19 @@ function checkedSumAnswer(data, solve) {
   return Number.isSafeInteger(answer) && answer >= 0 ? answer : null;
 }
 
+/**
+ * @param {unknown} data
+ * @param {typeof totalNumberOfPrimes} solve
+ */
+function checkedPrimeAnswer(data, solve) {
+  if (!Array.isArray(data) || data.length !== 2) return null;
+  const [start, end] = data;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return null;
+  if (start < 0 || start > 5_000_000 || end < start || end - start > 1_000_000) return null;
+  const answer = solve([start, end]);
+  return Number.isSafeInteger(answer) && answer >= 0 && answer <= end - start + 1 ? answer : null;
+}
+
 /** @param {unknown} value @returns {value is string} */
 function isUppercaseWord(value) {
   return typeof value === 'string' && /^[A-Z]+$/.test(value);
@@ -150,6 +165,7 @@ export async function solveContract(type, data, ns) {
     if (type === GRAPH) return isGraphData(data) ? await SOLVERS[type](data) : null;
     if (type === TRIANGLE) return isTriangleData(data) ? await SOLVERS[type](data) : null;
     if (type === SUM_II) return checkedSumAnswer(data, SOLVERS[type]);
+    if (type === PRIMES) return checkedPrimeAnswer(data, SOLVERS[type]);
     if (type === VIGENERE) return checkedVigenereAnswer(data, SOLVERS[type]);
     return isSubarrayData(data) ? await SOLVERS[type](data) : null;
   } catch (err) {
@@ -205,6 +221,13 @@ function checkSumII(solve) {
   }
 }
 
+/** @param {typeof totalNumberOfPrimes} solve */
+function checkPrimes(solve) {
+  if (solve([0, 20]) !== 8 || solve([11, 29]) !== 6 || solve([49, 49]) !== 0) {
+    throw new Error('Total Number of Primes solver check failed. No attempt made.');
+  }
+}
+
 /** @param {typeof encryptionIIVigenereCipher} solve */
 function checkVigenere(solve) {
   if (solve(['R', 'K']) !== 'B' || solve(['DASHBOARD', 'LINUX']) !== 'OIFBYZIEX') {
@@ -254,6 +277,7 @@ export function* findContracts(ns, hostErrors) {
  * @param {typeof minimumPathSumInATriangle} [solveTriangle] Substitute a triangle solver for local scanner tests.
  * @param {typeof totalWaysToSumII} [solveSumII] Substitute a sum solver for local scanner tests.
  * @param {typeof encryptionIIVigenereCipher} [solveVigenere] Substitute a cipher solver for local scanner tests.
+ * @param {typeof totalNumberOfPrimes} [solvePrimes] Substitute a prime counter for local scanner tests.
  */
 export function createAnswerChecker(
   solve = SOLVERS[SUBARRAY],
@@ -261,6 +285,7 @@ export function createAnswerChecker(
   solveTriangle = SOLVERS[TRIANGLE],
   solveSumII = SOLVERS[SUM_II],
   solveVigenere = SOLVERS[VIGENERE],
+  solvePrimes = SOLVERS[PRIMES],
 ) {
   // Only exact game types with a runtime check can spend a try.
   const checks = {
@@ -269,6 +294,7 @@ export function createAnswerChecker(
     [TRIANGLE]: () => checkTriangle(solveTriangle),
     [SUM_II]: () => checkSumII(solveSumII),
     [VIGENERE]: () => checkVigenere(solveVigenere),
+    [PRIMES]: () => checkPrimes(solvePrimes),
   };
   /** @type {Map<string, Error | null>} */
   const checkResults = new Map();
@@ -289,6 +315,11 @@ export function createAnswerChecker(
     const failure = checkResults.get(type);
     if (failure) throw failure;
 
+    if (contract.type === PRIMES) {
+      const answer = checkedPrimeAnswer(contract.data, solvePrimes);
+      if (answer === null) throw new Error('Invalid Total Number of Primes input or answer. No attempt made.');
+      return { answer, submit: () => contract.submit?.(answer) };
+    }
     if (contract.type === VIGENERE) {
       const answer = checkedVigenereAnswer(contract.data, solveVigenere);
       if (answer === null) throw new Error('Invalid Vigenère input or answer. No attempt made.');
@@ -660,6 +691,43 @@ export function subarrayWithMaximumSum(array) {
     }
   }
   return largestSum;
+}
+
+/**
+ * @param {[number, number]} input Inclusive lower and upper bounds.
+ * @returns {number} Count of primes in the range.
+ */
+export function totalNumberOfPrimes(input) {
+  const start = Math.max(2, input[0]);
+  const end = input[1];
+
+  if (end < start) return 0;
+
+  const length = end - start + 1;
+  const isPrime = new Array(length).fill(true);
+  const lastPrime = Math.floor(Math.sqrt(end));
+  const knownPrimes = new Array(lastPrime + 1).fill(true);
+  knownPrimes[0] = knownPrimes[1] = false;
+
+  for (let prime = 2; prime <= lastPrime; prime++) {
+    if (knownPrimes[prime]) {
+      const firstMultiple = Math.max(start + ((prime - (start % prime)) % prime), prime ** 2);
+      for (let multiple = firstMultiple; multiple <= end; multiple += prime) {
+        isPrime[multiple - start] = false;
+      }
+      for (let multiple = prime ** 2; multiple <= lastPrime; multiple += prime) {
+        knownPrimes[multiple] = false;
+      }
+    }
+  }
+
+  let totalPrimes = 0;
+  for (let i = 0; i < length; i++) {
+    if (isPrime[i]) {
+      totalPrimes++;
+    }
+  }
+  return totalPrimes;
 }
 
 /** TotalWaysToSum

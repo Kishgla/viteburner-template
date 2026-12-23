@@ -176,6 +176,8 @@ const type = 'Subarray with Maximum Sum';
 const graphType = 'Proper 2-Coloring of a Graph';
 const pathType = 'Minimum Path Sum in a Triangle';
 const waysType = 'Total Ways to Sum II';
+const primesType = 'Total Number of Primes';
+const primeRange = [2_656_012, 3_613_683];
 const vigenereType = 'Encryption II: Vigenère Cipher';
 const syscoreInput = ['MACRODEBUGPOPUPFRAMEENTER', 'BOOKMARK'];
 const syscoreCiphertext = 'NOQBADVLVUDYBUGPSOAOQNKOS';
@@ -198,6 +200,15 @@ function pathContract(data) {
 
 function waysContract(data) {
   return { ...known(data, 'ways reward'), type: waysType, description: 'Count the sums.' };
+}
+
+function primesContract(data) {
+  return {
+    ...known(data, 'prime reward'),
+    type: primesType,
+    description: 'Count primes.',
+    numTriesRemaining: () => 10,
+  };
 }
 
 function vigenereContract(data) {
@@ -384,6 +395,77 @@ test('the registry accepts both subarray names and only the exact names for othe
   ]) {
     assert.equal(contracts.hasSolver(name), false);
     assert.equal(await contracts.solveContract(name, playerPath), null);
+  }
+});
+
+test('Total Number of Primes routes inclusive ranges by exact game name', async () => {
+  assert.equal(contracts.SOLVERS[primesType], contracts.totalNumberOfPrimes);
+  for (const [data, expected] of [
+    [[0, 0], 0],
+    [[0, 1], 0],
+    [[0, 20], 8],
+    [[2, 2], 1],
+    [[11, 29], 6],
+    [[49, 49], 0],
+    [[100, 200], 21],
+    [primeRange, 63_999],
+    [[5_000_000, 6_000_000], 64_336],
+  ]) {
+    assert.equal(await contracts.solveContract(primesType, Object.freeze(data)), expected);
+  }
+  for (const name of ['TotalNumberOfPrimes', 'Total Number of primes', 'TotalPrimesInRange']) {
+    assert.equal(contracts.hasGameSolver(name), false);
+    assert.equal(await contracts.solveContract(name, primeRange), null);
+  }
+});
+
+test('prime preview preserves all tries and a normal scan submits each numeric count once, including zero', async () => {
+  const mock = game({ home: { 'range.cct': primesContract(primeRange), 'zero.cct': primesContract([24, 28]) } });
+  mock.ns.args = ['--preview', '--details', 'home', 'range.cct'];
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.attempts, []);
+  assert.match(mock.output.join('\n'), /Tries remaining: 10.*Candidate: 63999/s);
+  mock.ns.args = [];
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.attempts, [
+    ['home', 'range.cct', 63_999],
+    ['home', 'zero.cct', 0],
+  ]);
+  assert.match(mock.output.join('\n'), /prime reward.*Solved 2/s);
+});
+
+test('invalid prime ranges and exhausted tries leave later contracts eligible', async () => {
+  const files = {};
+  const invalid = [null, [1], [1, 2, 3], [-1, 2], [3, 2], [1.5, 3], [2, '4'], [5_000_001, 5_000_002], [0, 1_000_001]];
+  for (const [index, data] of invalid.entries()) {
+    assert.equal(await contracts.solveContract(primesType, data), null);
+    files[index + '.cct'] = primesContract(data);
+  }
+  files['expired.cct'] = { ...primesContract([2, 7]), numTriesRemaining: () => 0 };
+  files['later.cct'] = primesContract([2, 7]);
+  const mock = game({ home: files });
+  await contracts.main(mock.ns);
+  assert.deepEqual(mock.attempts, [['home', 'later.cct', 4]]);
+});
+
+test('a failed prime check blocks only that type for the scan', async (t) => {
+  const mock = game({
+    home: { 'first.cct': primesContract([1, 5]) },
+    beta: { 'second.cct': primesContract([2, 7]), 'other.cct': known([42]) },
+  });
+  const solve = t.mock.fn(() => 0);
+  await contracts.scanContracts(mock.ns, undefined, undefined, undefined, undefined, undefined, solve);
+  assert.equal(solve.mock.callCount(), 1);
+  assert.deepEqual(mock.attempts, [['beta', 'other.cct', 42]]);
+  assert.match(mock.output.at(-1), /Total Number of Primes solver check failed/);
+});
+
+test('an invalid prime count after passing checks cannot spend a try', async () => {
+  for (const bad of [-1, 3, 0.5, NaN, '1']) {
+    const solve = (data) => (data[0] === 7 ? bad : contracts.totalNumberOfPrimes(data));
+    const mock = game({ home: { 'bad.cct': primesContract([7, 8]), 'good.cct': primesContract([5, 5]) } });
+    await contracts.scanContracts(mock.ns, undefined, undefined, undefined, undefined, undefined, solve);
+    assert.deepEqual(mock.attempts, [['home', 'good.cct', 1]]);
   }
 });
 
