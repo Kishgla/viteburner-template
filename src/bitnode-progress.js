@@ -108,9 +108,37 @@ function createBar(doc, name) {
   track.setAttribute('aria-label', name);
   fill.style.cssText = 'height:100%; background:currentColor; transition:width 200ms';
   track.append(fill);
-  grid.append(label, totals, track, status, percent);
+  // A changing native title interrupts hover. A manual popover stays open while its text changes
+  // and escapes the overview's clipping without leaving a separate node behind on exit.
+  const tooltip = doc.createElement('div');
+  tooltip.popover = 'manual';
+  tooltip.id = `${ROW_ID}-${name.replaceAll(' ', '-')}`;
+  tooltip.setAttribute('role', 'tooltip');
+  tooltip.style.cssText =
+    'position:fixed; inset:auto; margin:0; padding:0.5rem; border:1px solid; border-radius:4px; pointer-events:none;' +
+    'font:inherit; color:inherit; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere;' +
+    'box-sizing:border-box; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px)';
+  track.setAttribute('aria-describedby', tooltip.id);
+  grid.append(label, totals, track, status, percent, tooltip);
 
-  /** @param {{label: string, totals: string, status: string, percent: number, color: string, well: string, title: string}} data */
+  function positionTooltip() {
+    if (!tooltip.matches(':popover-open')) return;
+    const { right, top, bottom } = grid.getBoundingClientRect();
+    const { clientWidth, clientHeight } = doc.documentElement;
+    const left = Math.min(right, clientWidth - 8) - tooltip.offsetWidth;
+    const below = bottom + 8;
+    const height = tooltip.offsetHeight;
+    tooltip.style.left = `${Math.max(8, left)}px`;
+    tooltip.style.top = `${Math.max(8, below + height <= clientHeight - 8 ? below : top - height - 8)}px`;
+  }
+
+  grid.onmouseenter = () => {
+    tooltip.showPopover();
+    positionTooltip();
+  };
+  grid.onmouseleave = () => tooltip.hidePopover();
+
+  /** @param {{label: string, totals: string, status: string, percent: number, color: string, well: string, background: string, details: string}} data */
   function render(data) {
     grid.style.color = data.color;
     track.style.backgroundColor = data.well;
@@ -121,7 +149,9 @@ function createBar(doc, name) {
     fill.style.width = `${data.percent}%`;
     track.setAttribute('aria-valuenow', String(data.percent));
     track.setAttribute('aria-valuetext', `${data.totals}, ${data.status}`);
-    grid.title = data.title;
+    tooltip.style.backgroundColor = data.background;
+    tooltip.textContent = data.details;
+    positionTooltip();
   }
 
   return { grid, render };
@@ -150,7 +180,8 @@ function createRow(doc) {
       percent,
       color: theme.hack,
       well: theme.well,
-      title: `World Daemon (${DAEMON})\n${source} hacking target: ${goal}\n${status}`,
+      background: theme.backgroundprimary,
+      details: `World Daemon (${DAEMON})\n${source} hacking target: ${goal}\n${status}`,
     });
 
     const remaining = Math.max(0, xpTarget - xp);
@@ -165,7 +196,8 @@ function createRow(doc) {
       percent: xpPercent,
       color: theme.info,
       well: theme.well,
-      title: inRange
+      background: theme.backgroundprimary,
+      details: inRange
         ? `Hacking XP for level ${goal}\n${xp.toLocaleString('en-US')} / ${xpTarget.toLocaleString('en-US')}\n${remaining.toLocaleString('en-US')} XP left`
         : `XP for level ${goal} exceeds the numeric range at your current hacking multiplier.`,
     });

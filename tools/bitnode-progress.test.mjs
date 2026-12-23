@@ -103,14 +103,29 @@ test('XP progress updates with the player multiplier and stays bounded at both e
   assert.equal(extreme.xpPercent, 0);
 });
 
-test('the overview refreshes, remounts without duplicates and cleans up only its own row', async (t) => {
+test('the overview keeps XP details open through updates, remounts and cleans up only its own row', async (t) => {
   let anchor;
   let cleanup;
+  let openTooltip;
   const hook = { textContent: 'ScrInc\nScrExp', closest: () => anchor };
   function createElement() {
     return {
       style: {},
       children: [],
+      offsetWidth: 300,
+      offsetHeight: 80,
+      getBoundingClientRect: () => ({ right: 400, top: 40, bottom: 90 }),
+      matches(selector) {
+        return selector === ':popover-open' && openTooltip === this;
+      },
+      showPopover() {
+        assert.equal(openTooltip, undefined, 'only open once per hover');
+        openTooltip = this;
+      },
+      hidePopover() {
+        assert.equal(openTooltip, this);
+        openTooltip = undefined;
+      },
       append(...children) {
         this.children.push(...children);
       },
@@ -132,6 +147,7 @@ test('the overview refreshes, remounts without duplicates and cleans up only its
   }
   globalThis.document = {
     createElement,
+    documentElement: { clientWidth: 400, clientHeight: 300 },
     getElementById(id) {
       if (id === 'overview-extra-hook-0') return anchor && hook;
       const row = anchor?.nextElementSibling;
@@ -143,10 +159,11 @@ test('the overview refreshes, remounts without duplicates and cleans up only its
   const stop = new Error('end simulation');
   let tick = 0;
   let row;
+  let xpTooltip;
   const ns = {
     ...player(),
     disableLog() {},
-    ui: { getTheme: () => ({ hack: '#ffff00', info: '#00ffff', well: '#222222' }) },
+    ui: { getTheme: () => ({ hack: '#ffff00', info: '#00ffff', well: '#222222', backgroundprimary: '#000000' }) },
     format: { number: (n, digits) => `${(n / 1e12).toFixed(digits)}t` },
     atExit: (fn) => (cleanup = fn),
     async sleep(ms) {
@@ -155,8 +172,9 @@ test('the overview refreshes, remounts without duplicates and cleans up only its
       const [cell] = anchor.nextElementSibling.children;
       assert.equal(cell.colSpan, 3);
       assert.equal(cell.children.length, 2);
-      const [label, levels, track, status, percent] = cell.children[0].children;
-      const [xpLabel, totals, xpTrack, left, xpPercent] = cell.children[1].children;
+      const [levelGrid, xpGrid] = cell.children;
+      const [label, levels, track, status, percent] = levelGrid.children;
+      const [xpLabel, totals, xpTrack, left, xpPercent] = xpGrid.children;
       assert.equal(label.textContent, 'BN3 Hack');
       assert.equal(track.role, 'progressbar');
       assert.equal(track.children[0].style.width, percent.textContent);
@@ -171,7 +189,21 @@ test('the overview refreshes, remounts without duplicates and cleans up only its
         assert.equal(totals.textContent, '10.68t / 91.70t');
         assert.equal(xpPercent.textContent, '11.6%');
         assert.equal(left.textContent, '81.02t left');
-        assert.match(cell.children[1].title, /10,680,000,000,000 \/ 91,696,667,173,49/);
+        assert.ok(!xpGrid.title, 'no native tooltip competing with the live details');
+        xpGrid.onmouseenter();
+        xpTooltip = openTooltip;
+        assert.equal(xpTooltip.role, 'tooltip');
+        assert.equal(xpTooltip.style.backgroundColor, '#000000');
+        assert.equal(xpTooltip.style.left, '92px');
+        assert.equal(xpTooltip.style.top, '98px');
+        assert.match(xpTooltip.textContent, /Hacking XP for level 6,000\n10,680,000,000,000 \/ 91,696,667,173,49/);
+        ns.getPlayer = player({ xp: 10.68e12 + 1 }).getPlayer;
+        return;
+      }
+      if (tick === 3) {
+        assert.equal(openTooltip, xpTooltip);
+        assert.equal(totals.textContent, '10.68t / 91.70t');
+        assert.match(xpTooltip.textContent, /10,680,000,000,001 \/ .+\n81,016,667,173,491.* XP left/);
         ns.getPlayer = player({ level: 6000, xp: 91.7e12 }).getPlayer;
         return;
       }
@@ -179,7 +211,16 @@ test('the overview refreshes, remounts without duplicates and cleans up only its
       assert.equal(percent.textContent, '100%');
       assert.equal(xpPercent.textContent, '100%');
       assert.equal(left.textContent, 'Target met');
-      if (tick === 3) return mount(); // Simulate React replacing the table.
+      if (tick === 4) {
+        assert.equal(openTooltip, xpTooltip);
+        assert.match(xpTooltip.textContent, /91,700,000,000,000 \/ .+\n0 XP left/);
+        xpGrid.onmouseleave();
+        assert.equal(openTooltip, undefined);
+        return mount(); // Simulate React replacing the table.
+      }
+      levelGrid.onmouseenter();
+      assert.match(openTooltip.textContent, /Live hacking target: 6,000\nReady to backdoor/);
+      levelGrid.onmouseleave();
       const duplicate = { ...ns, tprint: t.mock.fn(), atExit: t.mock.fn(), sleep: assert.fail };
       await main(duplicate);
       assert.equal(duplicate.tprint.mock.callCount(), 1);
